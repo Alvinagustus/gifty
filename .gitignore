@@ -1,0 +1,9 @@
+node_modules/
+client/dist/
+.netlify/
+.impeccable/
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db

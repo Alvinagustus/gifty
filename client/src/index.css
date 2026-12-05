@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #F6F3EB;
+    background-image: radial-gradient(rgba(24, 24, 27, 0.08) 1px, transparent 0);
+    background-size: 20px 20px;
+    color: #18181B;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    overflow-x: hidden;
+  }
+}
+
+.font-editorial {
+  font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.paper-shadow {
+  box-shadow: 3px 3px 0px #18181B;
+}
+
+.paper-shadow-sm {
+  box-shadow: 2px 2px 0px #18181B;
+}
+
+.paper-shadow-lg {
+  box-shadow: 5px 5px 0px #18181B;
+}
+
+.pitch-card {
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.pitch-card:hover {
+  transform: rotate(0deg) translateY(-2px) !important;
+  box-shadow: 5px 5px 0px #18181B;
+}

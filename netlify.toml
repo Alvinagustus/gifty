@@ -1,0 +1,12 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  command = "npm run build"
+  publish = "client/dist"
+
+[server]
+  size = "small"
+
+[server.scale]
+  min = 0
+  max = 1
