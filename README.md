@@ -1,27 +1,149 @@
-# gifty. — Real-Time Collaborative Group Gifting & Split App
+<div align="center">
 
-> Built for **Netlify Unwrapped — Week 1 (Gifting)** using **Netlify Server** (persistent Node.js + WebSockets + server-side OpenGraph scraper + `@netlify/blobs` persistence).
+<img src="client/public/favicon.svg" alt="gifty. scalloped gift seal logo" width="68" height="68" />
 
-## What It Does
-**gifty.** is a zero-signup, real-time collaborative gift table where friends can:
-- **Tear off a Gift Table** in seconds (recipient, occasion, target budget, shareable `#ROOM-CODE` link).
-- **Pin Ideas Like Index Cards** with server-side URL metadata scraping (`/api/scrape?url=...` with anti-SSRF DNS checks and 3-second fallback), custom categories, and editorial margin notes.
-- **Upvote & Rubber-Stamp Vetoes** (`ALREADY OWNS`, `TOO CLUTTERY`, `OVER BUDGET`) synced live across every open screen via WebSockets (`/ws`).
-- **Split the Thermal Receipt Live** with cent-exact math, clickable `"I'M IN"` / `"OUT"` toggles, custom pledges, and 1-click **Copy Split Summary** for WhatsApp / iMessage.
-- **1-Click Live Demo Room** spawning 3 simulated teammates (*Maya, Sam, Jordan*) over real server-side WebSocket broadcasts.
+# gifty.
 
-## Architecture (Netlify Server)
-- `netlify/server/index.mjs` — Single Netlify Server entry file (Express + `ws` on `process.env.PORT`, `@netlify/server` `onShutdown` closing sockets with `1012`, `waitUntil` snapshots to `@netlify/blobs`).
-- `server/` — Room state & split math (`roomManager.mjs`), SSRF-safe OpenGraph scraper (`scraper.mjs`), and serialized `@netlify/blobs` persistence (`storage.mjs`).
-- `client/` — React + Vite + Tailwind CSS frontend built to `client/dist/`.
+**One shared table to pick a gift they’ll actually keep.**  
+*Real-time collaborative group gifting, anti-clutter rubber-stamp vetoes, and a live thermal split receipt — zero signup required.*
+
+[![Netlify Unwrapped](https://img.shields.io/badge/Netlify_Unwrapped-Week_1_·_Gifting-E84A27?style=for-the-badge)](https://www.netlify.com/unwrapped/)
+[![Netlify Server](https://img.shields.io/badge/Primitive-Netlify_Server-2F6F4E?style=for-the-badge)](https://docs.netlify.com/build/server/overview/)
+[![Node.js](https://img.shields.io/badge/Node.js-24%2B-18181B?style=for-the-badge)](https://nodejs.org/)
+
+</div>
+
+---
+
+## Why gifty.?
+
+Coordinating a group gift inside a busy chat thread always breaks down in the same three ways:
+1. **Links get buried** under dozens of unrelated messages.
+2. **Clutter sneaks through** because nobody wants to be the person who shoots down a generic mug set in chat.
+3. **Splitting the bill is awkward** — someone fronts the money and chases friends for Venmo math afterward.
+
+**gifty.** turns that chaos into a tactile, zero-signup **editorial gift table**. Friends open a single `#ROOM-CODE` link, enter their name in one second, pin gift ideas like index cards, stamp out bad options (`ALREADY OWNS`, `TOO CLUTTERY`, `OVER BUDGET`), upvote top contenders, and watch the **Thermal Split Receipt** recalculate live across every open screen.
+
+---
+
+## 30-Second Judge Walkthrough
+
+1. **Click `Try Live Demo Room`** on the landing page — spawns a pre-populated gift table and triggers real server-side WebSocket broadcasts from three simulated teammates (*Maya, Sam, and Jordan*) pitching, voting, and chipping in so a single judge immediately sees live multiplayer sync.
+2. **Paste any product URL** into the *Typewriter Index Slot* and click **`Fetch Link Details`** to test the server-side OpenGraph & JSON-LD metadata scraper (with a 3-second timeout fallback).
+3. **Vote, Stamp & Lock:** Upvote cards, stamp vetoes (`ALREADY OWNS`, `TOO CLUTTERY`, `OVER BUDGET`), add a `+ Custom` category, and click **`Lock Winner`**.
+4. **Split Live:** Toggle **`I'M IN` / `OUT`** or enter custom pledge amounts on the sticky **Thermal Split Receipt**, then click **`COPY SPLIT SUMMARY`** for a WhatsApp/iMessage-ready breakdown.
+5. **Test Multi-Device / Multi-Tab Sync:** Copy the `#ROOM-CODE` link from the masthead and open it in a second tab or phone — enter a display name in the quick-join bar and watch avatars, cards, and split math update in sub-50ms.
+
+---
+
+## Why Netlify Server Is Essential
+
+Stateless serverless functions cannot hold live room presence or broadcast sub-50ms multiplayer updates without client polling. **gifty.** is architected specifically around **Netlify Server's persistent Node.js runtime**:
+
+```mermaid
+flowchart LR
+  C1["Browser / Phone A"] <-->|"wss:// /ws"| NS
+  C2["Browser / Phone B"] <-->|"wss:// /ws"| NS
+  subgraph Netlify["Netlify Platform"]
+    CDN["Netlify CDN\n(client/dist static assets)"]
+    NS["Netlify Server\nnetlify/server/index.mjs\nExpress + ws + Room Cache"]
+    BLOBS[("@netlify/blobs\nSerialized Room Snapshots")]
+  end
+  C1 -->|"GET /"| CDN
+  NS <-->|"getContext().waitUntil()"| BLOBS
+  NS -->|"GET /api/scrape\n(DNS SSRF Guard + 3s Timeout)"| WEB["Public Product URLs"]
+```
+
+### Netlify Server Capabilities Used
+- **Single-Entry Persistent Runtime (`netlify/server/index.mjs`):** Self-starts Express + `ws` WebSocket server on `process.env.PORT` in `<500ms` (using `import.meta.dirname` for static/SPA resolution and zero `setInterval` keep-alives so scale-to-zero works as designed).
+- **Zero-Drop Graceful Restarts (`@netlify/server` `onShutdown`):** On deploy or instance replacement, the server flushes all pending `@netlify/blobs` writes and closes active WebSockets with close code **`1012` (`"Server restarting"`)**; the client hook (`useRoomSocket.js`) detects `1012` and reconnects at **`0ms`** (with exponential backoff for network drops).
+- **Hybrid Memory + `@netlify/blobs` Persistence:** Active rooms run in fast in-memory state for instant WebSocket broadcasts while serialized JSON snapshots persist via `getContext().waitUntil()` so rooms survive scale-to-zero and server restarts.
+- **SSRF-Hardened Server-Side Link Scraper (`/api/scrape?url=...`):** Avoids browser CORS restrictions by parsing OpenGraph and JSON-LD product metadata (`title`, `image`, `price`, `url`) with `cheerio`, enforcing DNS IP validation before fetch and across every redirect (blocking loopback, private, link-local, CGNAT, and `169.254.169.254`), a 1 MB streaming cap, and a 3-second timeout fallback.
+
+---
+
+## Key Features & Craft
+
+| Area | Highlights |
+| :--- | :--- |
+| **Editorial Stationery UI** | Warm dot-grid paper canvas (`#F6F3EB`), crisp ink borders (`#18181B`) with offset paper shadows (`3px 3px 0px`), vermilion (`#E84A27`) & forest green (`#2F6F4E`) accents, scalloped gift-seal mark, and `Instrument Serif` + `Plus Jakarta Sans` + `JetBrains Mono` typography. |
+| **Zero-Signup Multiplayer** | Instant `#ROOM-CODE` invite links, 1-step Quick Display-Name Join Bar for friends arriving via link, inline name editing in the masthead, and live online sticker avatars. |
+| **3-State Gift Board** | Folder-divider filters (`ALL CARDS`, `IN CONTENTION`, `VETOED`), tilted scrapbook index cards (straightening on hover), default + `+ Custom` category tags, and diagonal rubber-stamp veto overlays. |
+| **Cent-Exact Split Math** | Sticky Thermal Split Receipt computing integer-cent splits with mixed custom pledges + equal splitters, uncovered/overfunded indicators, and 1-click chat summary export. |
+
+---
+
+## WebSocket Event Protocol (`/ws`)
+
+| Event | Direction | Purpose |
+| :--- | :--- | :--- |
+| `SYNC_STATE` | Server → Client | Hydrates full room state, pitches, friends, and cent-exact split math on join or mutation |
+| `PRESENCE_UPDATE` | Server → Room | Broadcasts live online sticker avatars, ref-counted connection count, and ticker status |
+| `ADD_PITCH` | Client → Server | Pins a scraped or manual gift card with category tag, price, optional thumbnail, and margin note |
+| `VOTE_GIFT` | Client → Server | Toggles upvote and re-ranks contenders deterministically |
+| `VETO_GIFT` | Client → Server | Applies or removes a rubber-stamp veto (`ALREADY OWNS`, `TOO CLUTTERY`, `OVER BUDGET`) |
+| `TOGGLE_CHIP_IN` | Client → Server | Toggles `"I'M IN"` / `"OUT"` or updates a custom pledge amount, recalculating splits live |
+| `LOCK_WINNER` | Client → Server | Locks/unlocks the winning gift on the Thermal Split Receipt |
+| `TRIGGER_DEMO_BOTS` | Client → Server | Runs staged server-side broadcasts from *Maya*, *Sam*, and *Jordan* |
+
+---
+
+## Project Structure
+
+```text
+gifty/
+├── netlify.toml                    # Official Netlify Server & Vite build config
+├── package.json                    # Node 24+, @netlify/server, @netlify/blobs, Express, ws, React 19
+├── vite.config.mjs                 # Builds client/ -> client/dist/
+├── netlify/
+│   └── server/
+│       └── index.mjs               # Single Netlify Server entry (Express + ws + onShutdown + waitUntil)
+├── server/
+│   ├── roomManager.mjs             # Room state, cent-exact split engine, WS protocol & demo bots
+│   ├── scraper.mjs                 # Anti-SSRF DNS-validated OpenGraph/JSON-LD scraper (3s timeout)
+│   └── storage.mjs                 # Serialized @netlify/blobs persistence + flushAll()
+├── client/
+│   ├── index.html                  # Editorial fonts, SVG favicon & OpenGraph metadata
+│   ├── public/favicon.svg          # Scalloped gift-seal brand mark
+│   └── src/
+│       ├── App.jsx                 # Routing, quick display-name join bar & room state coordination
+│       ├── hooks/useRoomSocket.js  # wss://-ready WebSocket hook (0ms reconnect on 1012 + backoff)
+│       ├── utils/splitMath.js      # Shared cent-exact split & URL sanitization helpers
+│       └── components/             # LandingDossier, Masthead, PitchForm, PitchCard, SplitReceipt
+└── tests/
+    ├── server.test.mjs             # Split math, SSRF scraper, storage & HTTP API tests
+    ├── ws-lifecycle.test.mjs       # Multi-client WS sync, refcounting & 1012 onShutdown tests
+    ├── regression.test.mjs         # Edge-case, redirect-chain SSRF & tie-breaker regressions
+    └── e2e.mjs                     # Full Desktop (1440×900) & Mobile (390×844) Playwright E2E suite
+```
+
+---
 
 ## Local Development & Verification
-Requires **Node.js 24+**.
 
+### Prerequisites
+- **Node.js 24+** (`node -v`)
+- Optional for Netlify local emulation: **Netlify CLI 27.17.0+** (`npx netlify dev`)
+
+### Run Locally
 ```bash
 npm install
 npm run build
-npm start          # http://localhost:3000
-npm run test:unit  # Server, SSRF, split math & WS lifecycle tests
-npm run test:e2e   # Desktop & mobile Playwright E2E checks
+npm start
+# Open http://localhost:3000
 ```
+
+### Automated Verification
+```bash
+npm run test:unit   # 25 unit, SSRF security, split-math & WebSocket lifecycle tests
+npm run test:e2e    # Desktop & mobile Playwright E2E suite (0 console/page errors)
+```
+
+---
+
+## Deploying to Netlify
+
+1. Connect this repository in **Netlify** (**Add new project → Import from GitHub**).
+2. Netlify reads `netlify.toml` automatically (`npm run build` → `client/dist`, and `netlify/server/index.mjs` as the Netlify Server runtime).
+3. Ensure the project's Node.js version is set to **24+** (`package.json` specifies `"engines": { "node": ">=24.0.0" }`).
+4. Once verified live across two devices, **Lock deploys** in the Netlify dashboard before the **Netlify Unwrapped Week 1** freeze deadline.
