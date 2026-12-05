@@ -151,6 +151,14 @@ export default function App() {
     }
   }, []);
 
+  const handleSocketError = useCallback((message) => {
+    if (!message) return;
+    setLocalNotice(`Notice: ${message}`);
+    setTimeout(() => {
+      setLocalNotice((prev) => (prev === `Notice: ${message}` ? '' : prev));
+    }, 3200);
+  }, []);
+
   const {
     room,
     clientsOnline,
@@ -163,6 +171,7 @@ export default function App() {
     userName,
     clientId,
     onInitialSync: handleInitialSync,
+    onSocketError: handleSocketError,
   });
 
   // Remember last visited room in localStorage
@@ -654,6 +663,22 @@ export default function App() {
               onCopySplitSummary={handleCopySplitSummary}
             />
           </div>
+
+          {/* Mobile Quick-Jump Pill to Thermal Split Receipt */}
+          <button
+            type="button"
+            onClick={() => {
+              document
+                .getElementById('split-receipt')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="lg:hidden fixed bottom-4 right-4 z-30 px-3.5 py-2.5 bg-[#18181B] text-[#F6F3EB] border-[1.5px] border-[#18181B] paper-shadow-sm font-mono-tech text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+          >
+            <span className="w-2 h-2 rounded-full bg-[#2F6F4E]" />
+            <span>
+              RECEIPT {selectedGift ? `• ${formatCurrency(activeSplit.eachEqualOwes)}/EA` : ''} ↓
+            </span>
+          </button>
         </main>
       )}
     </div>

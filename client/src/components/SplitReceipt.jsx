@@ -45,7 +45,7 @@ export default function SplitReceipt({
   };
 
   return (
-    <aside className="lg:col-span-4 lg:sticky lg:top-28">
+    <aside id="split-receipt" className="lg:col-span-4 lg:sticky lg:top-28 scroll-mt-28">
       <div className="bg-[#FFFDF9] border-[1.5px] border-[#18181B] paper-shadow-lg">
         {/* Receipt Top Header */}
         <div className="p-5 border-b-[1.5px] border-dashed border-[#18181B]/40 text-center">

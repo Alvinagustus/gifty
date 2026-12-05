@@ -184,8 +184,11 @@ export default function Masthead({
               {tickerLog || 'Ready to open a shared gifting table'}
             </span>
           </div>
-          <span className="hidden sm:inline text-[#F6F3EB]/70 shrink-0">
-            {statusLabel}
+          <span className="text-[#F6F3EB]/75 shrink-0">
+            <span className="hidden sm:inline">{statusLabel}</span>
+            <span className="sm:hidden">
+              {screen === 'room' && connected ? `LIVE (${displayOnlineCount})` : 'WS://SYNC'}
+            </span>
           </span>
         </div>
       </div>
