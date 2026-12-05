@@ -63,6 +63,11 @@ export function useRoomSocket({
   const initialSyncDoneRef = useRef(false);
   const onInitialSyncRef = useRef(onInitialSync);
   const onSocketErrorRef = useRef(onSocketError);
+  const userNameRef = useRef(userName);
+
+  useEffect(() => {
+    userNameRef.current = userName;
+  }, [userName]);
 
   useEffect(() => {
     onInitialSyncRef.current = onInitialSync;
@@ -102,7 +107,7 @@ export function useRoomSocket({
 
       const wsUrl = buildRoomWsUrl(window.location, {
         roomCode,
-        userName,
+        userName: userNameRef.current,
         clientId,
       });
 
@@ -230,7 +235,7 @@ export function useRoomSocket({
       }
       setConnected(false);
     };
-  }, [roomCode, userName, clientId]);
+  }, [roomCode, clientId]);
 
   return {
     room,

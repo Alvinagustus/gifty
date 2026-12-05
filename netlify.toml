@@ -10,3 +10,8 @@
 [server.scale]
   min = 0
   max = 1
+
+[[redirects]]
+  from = "/room/*"
+  to = "/index.html"
+  status = 200

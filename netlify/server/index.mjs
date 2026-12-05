@@ -13,7 +13,7 @@ import {
 } from "../../server/scraper.mjs";
 
 export const config = {
-  includedFiles: ["../../client/dist/**"],
+  includedFiles: ["../../client/dist/index.html"],
 };
 
 const distDir = path.resolve(import.meta.dirname, "../../client/dist");
@@ -117,7 +117,11 @@ app.use((req, res, next) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: "/ws" });
+const wss = new WebSocketServer({
+  server,
+  path: "/ws",
+  maxPayload: 64 * 1024,
+});
 
 wss.on("connection", (ws, req) => {
   roomManager.handleWsConnection(ws, req).catch((err) => {

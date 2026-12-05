@@ -302,6 +302,7 @@ export default function App() {
     } catch {
       // Ignore storage error
     }
+    sendEvent('UPDATE_NAME', { name: cleaned });
     showTransientNotice(`Joined table as ${cleaned}`);
   };
 
@@ -569,7 +570,9 @@ export default function App() {
                 <span>•</span>
                 <span>TARGET ~${room.targetBudget}</span>
                 <span>•</span>
-                <span>{friends.length} FRIENDS IN ROOM</span>
+                <span>
+                  {friends.length} {friends.length === 1 ? 'FRIEND' : 'FRIENDS'} IN ROOM
+                </span>
               </div>
               <h1 className="font-editorial text-4xl sm:text-5xl md:text-6xl leading-none tracking-tight text-[#18181B]">
                 {room.title}

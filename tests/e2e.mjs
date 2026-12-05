@@ -180,13 +180,13 @@ async function run() {
     const potteryCard = page.locator("article", { hasText: "Pottery Wheel Class" });
     await potteryCard.waitFor();
 
-    // 3) Upvote toggle on Pottery Wheel Class (starts at 1 VOTES -> 0 -> 1)
-    const voteBtn = potteryCard.getByRole("button", { name: /VOTES/i });
-    assert.match(await voteBtn.innerText(), /1 VOTES/i);
+    // 3) Upvote toggle on Pottery Wheel Class (starts at 1 VOTE -> 0 VOTES -> 1 VOTE)
+    const voteBtn = potteryCard.getByRole("button", { name: /VOTES?/i });
+    assert.match(await voteBtn.innerText(), /1 VOTE\b/i);
     await voteBtn.click();
     await potteryCard.getByRole("button", { name: /0 VOTES/i }).waitFor();
     await voteBtn.click();
-    await potteryCard.getByRole("button", { name: /1 VOTES/i }).waitFor();
+    await potteryCard.getByRole("button", { name: /1 VOTE\b/i }).waitFor();
 
     // 4) Diagonal rubber-stamp vetoing (ALREADY OWNS, TOO CLUTTERY, OVER BUDGET)
     const harioCard = page.locator("article", { hasText: "Hario V60 Ceramic Dripper" });

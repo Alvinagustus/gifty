@@ -16,15 +16,30 @@ function isMissingBlobsEnvError(err) {
   return (
     name === "MissingBlobsEnvironmentError" ||
     msg.includes("MissingBlobsEnvironmentError") ||
-    msg.includes("environment has not been configured") ||
-    msg.includes("Netlify Blobs")
+    msg.includes("environment has not been configured")
   );
 }
+
+const MAX_CACHED_ROOMS = 500;
 
 export function createStorage(options = {}) {
   const roomsCache = new Map();
   const inFlightByRoom = new Map();
   const dirtyRooms = new Set();
+
+  function setCachedRoom(code, snapshot) {
+    if (roomsCache.has(code)) {
+      roomsCache.delete(code);
+    }
+    roomsCache.set(code, snapshot);
+    while (roomsCache.size > MAX_CACHED_ROOMS) {
+      const oldestKey = roomsCache.keys().next().value;
+      if (!oldestKey || oldestKey === code || inFlightByRoom.has(oldestKey)) {
+        break;
+      }
+      roomsCache.delete(oldestKey);
+    }
+  }
 
   const storeName = options.storeName || sanitizeStoreName(options.context);
   let injectedStore = options.store ?? null;
@@ -115,7 +130,7 @@ export function createStorage(options = {}) {
     try {
       const data = await activeStore.get(code, { type: "json" });
       if (data && typeof data === "object") {
-        roomsCache.set(code, data);
+        setCachedRoom(code, data);
         return data;
       }
       return null;
@@ -140,7 +155,7 @@ export function createStorage(options = {}) {
     }
     const code = String(room.code).trim().toUpperCase();
     const snapshot = structuredClone({ ...room, code });
-    roomsCache.set(code, snapshot);
+    setCachedRoom(code, snapshot);
     return triggerWrite(code);
   }
 

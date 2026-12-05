@@ -105,7 +105,8 @@ export default function SplitReceipt({
                     </>
                   ) : (
                     <>
-                      {formatCurrency(split.giftTotal)} ÷ {split.equalCount} friends
+                      {formatCurrency(split.giftTotal)} ÷ {split.equalCount}{' '}
+                      {split.equalCount === 1 ? 'friend' : 'friends'}
                     </>
                   )}
                 </div>

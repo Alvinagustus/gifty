@@ -285,7 +285,7 @@ export default function PitchForm({ onPinPitch, disabled = false }) {
                   setCustomTagDraft('');
                 }
               }}
-              className="w-32 px-2 py-0.5 bg-white border-[1.5px] border-[#18181B] font-mono-tech text-[11px] text-[#18181B] focus:outline-none"
+              className="w-40 px-2 py-0.5 bg-white border-[1.5px] border-[#18181B] font-mono-tech text-[11px] text-[#18181B] focus:outline-none"
             />
             <button
               type="button"

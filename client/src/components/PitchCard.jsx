@@ -137,7 +137,9 @@ export default function PitchCard({
             }`}
           >
             <ArrowUp className="w-3.5 h-3.5" />
-            <span>{upvotes.length} VOTES</span>
+            <span>
+              {upvotes.length} {upvotes.length === 1 ? 'VOTE' : 'VOTES'}
+            </span>
           </button>
 
           <button

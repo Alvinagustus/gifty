@@ -29,11 +29,14 @@ export default function Masthead({
       ? 'bg-[#B91C1C]'
       : 'bg-[#D97706]';
 
+  const onlineFriendsCount = friends.filter((f) => Boolean(f.online)).length;
+  const displayOnlineCount = Math.max(clientsOnline, onlineFriendsCount);
+
   const statusLabel =
     screen === 'landing'
       ? 'WS://SYNC • NO SIGNUP'
       : connected
-      ? `LIVE (${clientsOnline} ONLINE) • WS://SYNC`
+      ? `LIVE (${displayOnlineCount} ONLINE) • WS://SYNC`
       : connectionStatus === 'reconnecting'
       ? 'RECONNECTING • WS://SYNC'
       : connectionStatus === 'error'

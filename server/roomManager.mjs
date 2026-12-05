@@ -795,6 +795,13 @@ export function createRoomManager({ storage }) {
 
     switch (msg.type) {
       case "ADD_PITCH": {
+        if (room.pitches.length >= 50) {
+          sendJson(ws, {
+            type: "ERROR",
+            payload: { message: "Room pitch limit reached (50 cards max)" },
+          });
+          return;
+        }
         const title = String(payload.title || "").trim().slice(0, 160);
         if (!title) {
           sendJson(ws, { type: "ERROR", payload: { message: "Pitch title is required" } });
@@ -846,7 +853,7 @@ export function createRoomManager({ storage }) {
           sendJson(ws, { type: "ERROR", payload: { message: "Pitch not found" } });
           return;
         }
-        const voterId = String(payload.voterId || clientId).trim() || clientId;
+        const voterId = clientId;
         const voterName =
           room.friends.find((f) => f.id === voterId)?.name || senderName;
 
@@ -860,6 +867,25 @@ export function createRoomManager({ storage }) {
         room.updatedAt = new Date().toISOString();
         room.tickerLog = `${voterName} ${already ? "unvoted" : "upvoted"} "${pitch.title}"`;
         storage.saveRoom(room);
+        broadcastSyncState(room);
+        return;
+      }
+
+      case "UPDATE_NAME": {
+        const nextName = String(payload.name || "").trim().slice(0, 40);
+        if (!nextName) {
+          sendJson(ws, { type: "ERROR", payload: { message: "Display name is required" } });
+          return;
+        }
+        const friend = upsertFriend(room, {
+          id: clientId,
+          name: nextName,
+          online: true,
+        });
+        room.updatedAt = new Date().toISOString();
+        room.tickerLog = `${friend.name} joined the table`;
+        storage.saveRoom(room);
+        broadcastPresence(room);
         broadcastSyncState(room);
         return;
       }
