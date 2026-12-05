@@ -7,9 +7,10 @@
 **One shared table to pick a gift they’ll actually keep.**  
 *Real-time collaborative group gifting, anti-clutter rubber-stamp vetoes, and a live thermal split receipt — zero signup required.*
 
-[![Netlify Unwrapped](https://img.shields.io/badge/Netlify_Unwrapped-Week_1_·_Gifting-E84A27?style=for-the-badge)](https://www.netlify.com/unwrapped/)
-[![Netlify Server](https://img.shields.io/badge/Primitive-Netlify_Server-2F6F4E?style=for-the-badge)](https://docs.netlify.com/build/server/overview/)
-[![Node.js](https://img.shields.io/badge/Node.js-24%2B-18181B?style=for-the-badge)](https://nodejs.org/)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-usegifty.netlify.app-E84A27?style=for-the-badge)](https://usegifty.netlify.app)
+[![Demo Video](https://img.shields.io/badge/Demo_Video-45s_Walkthrough-18181B?style=for-the-badge)](https://x.com/AlvinAgustus/status/2129093378935750797)
+[![Netlify Unwrapped](https://img.shields.io/badge/Netlify_Unwrapped-Week_1_·_Gifting-2F6F4E?style=for-the-badge)](https://www.netlify.com/unwrapped/)
+[![Netlify Server](https://img.shields.io/badge/Primitive-Netlify_Server-18181B?style=for-the-badge)](https://docs.netlify.com/build/server/overview/)
 
 </div>
 
@@ -141,9 +142,9 @@ npm run test:e2e    # Desktop & mobile Playwright E2E suite (0 console/page erro
 
 ---
 
-## Deploying to Netlify
+## Deploying Your Own Instance on Netlify
 
-1. Connect this repository in **Netlify** (**Add new project → Import from GitHub**).
-2. Netlify reads `netlify.toml` automatically (`npm run build` → `client/dist`, and `netlify/server/index.mjs` as the Netlify Server runtime).
+1. Fork or import this repository in **Netlify** (**Add new project → Import from GitHub**).
+2. Netlify reads `netlify.toml` automatically (`npm run build` → `client/dist`, and `netlify/server/index.mjs` as the Netlify Server runtime with `@netlify/blobs`).
 3. Ensure the project's Node.js version is set to **24+** (`package.json` specifies `"engines": { "node": ">=24.0.0" }`).
-4. Once verified live across two devices, **Lock deploys** in the Netlify dashboard before the **Netlify Unwrapped Week 1** freeze deadline.
+4. No environment variables or API keys are required — `@netlify/server` and `@netlify/blobs` work out of the box.
