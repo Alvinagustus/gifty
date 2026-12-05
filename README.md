@@ -139,12 +139,3 @@ npm start
 npm run test:unit   # 25 unit, SSRF security, split-math & WebSocket lifecycle tests
 npm run test:e2e    # Desktop & mobile Playwright E2E suite (0 console/page errors)
 ```
-
----
-
-## Deploying Your Own Instance on Netlify
-
-1. Fork or import this repository in **Netlify** (**Add new project → Import from GitHub**).
-2. Netlify reads `netlify.toml` automatically (`npm run build` → `client/dist`, and `netlify/server/index.mjs` as the Netlify Server runtime with `@netlify/blobs`).
-3. Ensure the project's Node.js version is set to **24+** (`package.json` specifies `"engines": { "node": ">=24.0.0" }`).
-4. No environment variables or API keys are required — `@netlify/server` and `@netlify/blobs` work out of the box.
