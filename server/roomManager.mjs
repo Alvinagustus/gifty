@@ -936,6 +936,59 @@ export function createRoomManager({ storage }) {
         return;
       }
 
+      case "REMOVE_CONTRIBUTOR": {
+        const targetId = String(payload.friendId || clientId).trim();
+        const idx = room.friends.findIndex((f) => f.id === targetId);
+        if (idx === -1) {
+          sendJson(ws, { type: "ERROR", payload: { message: "Contributor not found" } });
+          return;
+        }
+        const target = room.friends[idx];
+        // Allow removing yourself or any contributor already marked OUT
+        if (target.id !== clientId && target.isIn) {
+          sendJson(ws, {
+            type: "ERROR",
+            payload: { message: "Set contributor to OUT before removing" },
+          });
+          return;
+        }
+        room.friends.splice(idx, 1);
+        room.updatedAt = new Date().toISOString();
+        room.tickerLog = `${target.name} left the split`;
+        storage.saveRoom(room);
+        broadcastPresence(room);
+        broadcastSyncState(room);
+        return;
+      }
+
+      case "JOIN_CONTRIBUTOR": {
+        const rawPledge =
+          typeof payload.pledge === "boolean" ? NaN : Number(payload.pledge);
+        if (!Number.isFinite(rawPledge) || rawPledge <= 0 || rawPledge > 1_000_000) {
+          sendJson(ws, {
+            type: "ERROR",
+            payload: { message: "Enter a pledge amount greater than $0 to join the split" },
+          });
+          return;
+        }
+        const cleanPledge = Number(rawPledge.toFixed(2));
+        const joinName =
+          String(payload.name || senderName || "You").trim().slice(0, 40) || "You";
+        const friend = upsertFriend(room, {
+          id: clientId,
+          name: joinName,
+          isIn: true,
+          pledge: cleanPledge,
+          online: true,
+        });
+        room.updatedAt = new Date().toISOString();
+        room.tickerLog = `${friend.name} joined the split with $${cleanPledge.toFixed(2)}`;
+        storage.saveRoom(room);
+        broadcastPresence(room);
+        broadcastSyncState(room);
+        return;
+      }
+
       case "TOGGLE_CHIP_IN": {
         const friendId = String(payload.friendId || "").trim();
         const friend = room.friends.find((f) => f.id === friendId);

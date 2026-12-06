@@ -363,6 +363,19 @@ export default function App() {
     });
   };
 
+  const handleRemoveContributor = (friend) => {
+    sendEvent('REMOVE_CONTRIBUTOR', {
+      friendId: friend.id,
+    });
+  };
+
+  const handleJoinContributor = (pledge) => {
+    sendEvent('JOIN_CONTRIBUTOR', {
+      name: userName,
+      pledge,
+    });
+  };
+
   const handleSimulateLiveFriend = () => {
     sendEvent('TRIGGER_DEMO_BOTS', {});
   };
@@ -658,11 +671,15 @@ export default function App() {
             {/* RIGHT AREA (4 cols ~ 34%): STICKY THERMAL SPLIT RECEIPT */}
             <SplitReceipt
               room={room}
+              clientId={clientId}
+              userName={userName}
               selectedGift={selectedGift}
               split={activeSplit}
               copiedReceipt={copiedReceipt}
               onToggleFriendIn={handleToggleFriendIn}
               onChangePledge={handleChangePledge}
+              onRemoveContributor={handleRemoveContributor}
+              onJoinContributor={handleJoinContributor}
               onCopySplitSummary={handleCopySplitSummary}
             />
           </div>

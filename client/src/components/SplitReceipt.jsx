@@ -1,27 +1,79 @@
-import React, { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Check, Copy, Plus, X } from 'lucide-react';
 import { computeSplit, formatCurrency } from '../utils/splitMath.js';
 
 export default function SplitReceipt({
   room,
+  clientId = '',
+  userName = 'You',
   selectedGift,
   split: serverSplit,
   copiedReceipt = false,
   onToggleFriendIn,
   onChangePledge,
+  onRemoveContributor,
+  onJoinContributor,
   onCopySplitSummary,
 }) {
   const [focusedFriendId, setFocusedFriendId] = useState(null);
   const [draftValues, setDraftValues] = useState({});
+  const [pledgeHintId, setPledgeHintId] = useState(null);
+  const [joinPledge, setJoinPledge] = useState('');
+  const [joinError, setJoinError] = useState('');
+  const pledgeInputRefs = useRef({});
 
   const friends = room?.friends || [];
+  const isSelfInRoster = Boolean(clientId && friends.some((f) => f.id === clientId));
   const giftPrice = selectedGift ? Number(selectedGift.price) || 0 : 0;
   const split = serverSplit || computeSplit(giftPrice, friends);
 
   const activeContributors = friends.filter((f) => Boolean(f.isIn));
 
+  const handleToggleInClick = (friend) => {
+    // Toggling from IN -> OUT is always instant
+    if (friend.isIn) {
+      setPledgeHintId(null);
+      onToggleFriendIn(friend);
+      return;
+    }
+
+    // Before locking in "I'M IN" from OUT, require entering a pledge amount (> 0)
+    const draftStr =
+      draftValues[friend.id] !== undefined
+        ? String(draftValues[friend.id]).trim()
+        : friend.pledge !== null && friend.pledge !== undefined
+        ? String(friend.pledge).trim()
+        : '';
+    const parsed = Number(draftStr);
+    if (!draftStr || !Number.isFinite(parsed) || parsed <= 0) {
+      setPledgeHintId(friend.id);
+      pledgeInputRefs.current[friend.id]?.focus();
+      return;
+    }
+
+    setPledgeHintId(null);
+    onChangePledge(friend, Number(parsed.toFixed(2)));
+  };
+
+  const handleJoinSubmit = (e) => {
+    e.preventDefault();
+    const parsed = Number(joinPledge.trim());
+    if (!joinPledge.trim() || !Number.isFinite(parsed) || parsed <= 0) {
+      setJoinError('Enter a pledge amount > $0 first.');
+      return;
+    }
+    setJoinError('');
+    onJoinContributor?.(Number(parsed.toFixed(2)));
+    setJoinPledge('');
+  };
+
   const handlePledgeInputChange = (friend, rawValue) => {
     setDraftValues((prev) => ({ ...prev, [friend.id]: rawValue }));
+
+    // When currently OUT, hold the draft locally until the user clicks OUT -> I'M IN
+    if (!friend.isIn) {
+      return;
+    }
 
     const trimmed = rawValue.trim();
     if (trimmed === '') {
@@ -37,6 +89,7 @@ export default function SplitReceipt({
 
   const handlePledgeBlur = (friend) => {
     setFocusedFriendId(null);
+    if (!friend.isIn) return;
     setDraftValues((prev) => {
       const next = { ...prev };
       delete next[friend.id];
@@ -217,18 +270,26 @@ export default function SplitReceipt({
                         $
                       </span>
                       <input
+                        ref={(el) => {
+                          pledgeInputRefs.current[friend.id] = el;
+                        }}
                         type="number"
                         min="0"
                         step="0.01"
                         aria-label={`Custom pledge for ${friend.name}`}
-                        placeholder="Eq"
+                        placeholder={friend.isIn ? 'Eq' : '$?'}
                         value={inputValue}
                         onFocus={() => setFocusedFriendId(friend.id)}
                         onBlur={() => handlePledgeBlur(friend)}
-                        onChange={(e) =>
-                          handlePledgeInputChange(friend, e.target.value)
-                        }
-                        className="w-full pl-4 pr-1 py-0.5 bg-white border border-[#18181B]/40 focus:border-[#18181B] text-[11px] font-mono-tech font-semibold text-[#18181B] focus:outline-none"
+                        onChange={(e) => {
+                          setPledgeHintId(null);
+                          handlePledgeInputChange(friend, e.target.value);
+                        }}
+                        className={`w-full pl-4 pr-1 py-0.5 bg-white border text-[11px] font-mono-tech font-semibold text-[#18181B] focus:outline-none ${
+                          pledgeHintId === friend.id
+                            ? 'border-[#E84A27] ring-1 ring-[#E84A27]'
+                            : 'border-[#18181B]/40 focus:border-[#18181B]'
+                        }`}
                       />
                     </div>
 
@@ -240,7 +301,7 @@ export default function SplitReceipt({
 
                     <button
                       type="button"
-                      onClick={() => onToggleFriendIn(friend)}
+                      onClick={() => handleToggleInClick(friend)}
                       className={`px-2 py-0.5 border border-[#18181B] text-[10px] cursor-pointer transition-colors ${
                         friend.isIn
                           ? 'bg-[#2F6F4E] text-white'
@@ -249,11 +310,71 @@ export default function SplitReceipt({
                     >
                       {friend.isIn ? "I'M IN" : 'OUT'}
                     </button>
+
+                    {!friend.isIn && onRemoveContributor && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveContributor(friend)}
+                        title={`Remove ${friend.name} from split`}
+                        aria-label={`Remove ${friend.name} from split`}
+                        className="p-0.5 border border-[#18181B]/35 hover:border-[#B91C1C] hover:text-[#B91C1C] bg-white text-[#18181B]/60 transition-colors cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
+
+          {pledgeHintId && (
+            <p className="mt-2 font-mono-tech text-[10px] font-bold text-[#E84A27]">
+              Enter a pledge amount ($) first, then click OUT → I&apos;M IN.
+            </p>
+          )}
+
+          {!isSelfInRoster && onJoinContributor && (
+            <form
+              onSubmit={handleJoinSubmit}
+              className="mt-3 p-2.5 bg-[#F6F3EB] border-[1.5px] border-dashed border-[#18181B] space-y-2"
+            >
+              <div className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#18181B]/75">
+                JOIN SPLIT AS {userName}
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <span className="absolute left-2 top-1/2 -translate-y-1/2 font-mono-tech text-xs font-bold text-[#18181B]/60">
+                    $
+                  </span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    placeholder="Your pledge amount"
+                    value={joinPledge}
+                    onChange={(e) => {
+                      setJoinPledge(e.target.value);
+                      setJoinError('');
+                    }}
+                    className="w-full pl-5 pr-2 py-1.5 bg-white border-[1.5px] border-[#18181B] font-mono-tech text-xs font-bold text-[#18181B] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 bg-[#2F6F4E] hover:bg-[#18181B] text-white font-mono-tech text-[11px] font-bold uppercase border-[1.5px] border-[#18181B] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>I&apos;M IN</span>
+                </button>
+              </div>
+              {joinError && (
+                <div className="font-mono-tech text-[10px] font-bold text-[#B91C1C]">
+                  {joinError}
+                </div>
+              )}
+            </form>
+          )}
         </div>
 
         {/* Receipt Footer & Copy Button */}
