@@ -153,16 +153,18 @@ export default function Masthead({
             </button>
           )}
 
-          {screen === 'room' && (
-            <button
-              type="button"
-              onClick={onSimulateLiveFriend}
-              className="font-mono-tech text-xs font-semibold px-3 py-1.5 bg-[#FFFDF9] hover:bg-[#18181B] text-[#18181B] hover:text-[#F6F3EB] border-[1.5px] border-[#18181B] paper-shadow-sm active:translate-x-[1px] active:translate-y-[1px] transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <Radio className="w-3.5 h-3.5 text-[#E84A27]" />
-              <span>Simulate Live Friend</span>
-            </button>
-          )}
+          {screen === 'room' &&
+            (String(activeCode || '').toUpperCase().startsWith('DEMO-') ||
+              String(activeCode || '').toUpperCase() === 'ALEX-88') && (
+              <button
+                type="button"
+                onClick={onSimulateLiveFriend}
+                className="font-mono-tech text-xs font-semibold px-3 py-1.5 bg-[#FFFDF9] hover:bg-[#18181B] text-[#18181B] hover:text-[#F6F3EB] border-[1.5px] border-[#18181B] paper-shadow-sm active:translate-x-[1px] active:translate-y-[1px] transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <Radio className="w-3.5 h-3.5 text-[#E84A27]" />
+                <span>Simulate Live Friend</span>
+              </button>
+            )}
 
           {(screen === 'room' || hasLastRoom) && (
             <button

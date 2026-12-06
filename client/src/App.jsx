@@ -648,7 +648,7 @@ export default function App() {
                   </p>
                   <p className="font-mono-tech text-xs text-[#18181B]/60">
                     {pitches.length === 0
-                      ? 'Paste a product URL or type an experience idea, or click "Simulate Live Friend" in the masthead.'
+                      ? 'Paste a product URL or type a gift idea above, then copy the #ROOM-CODE link to invite friends.'
                       : 'Switch filter tabs to view other cards on the table.'}
                   </p>
                 </div>

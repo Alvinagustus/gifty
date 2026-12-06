@@ -122,6 +122,8 @@ async function run() {
     await page.locator('[data-friend-id="maya"]').waitFor({ timeout: 5000 });
     await page.locator('[data-friend-id="sam"]').waitFor({ timeout: 5000 });
     await page.locator('[data-friend-id="jordan"]').waitFor({ timeout: 5000 });
+    // Trigger Simulate Live Friend on the Demo room
+    await page.getByRole("button", { name: /Simulate Live Friend/i }).click();
     await assertNoHorizontalOverflow(page, "Demo War Room Desktop 1440x900");
 
     // ========================================================================
@@ -213,29 +215,24 @@ async function run() {
     await potteryCard.getByRole("button", { name: "LOCKED WINNER", exact: true }).waitFor();
     await page.getByText("● LOCKED WINNING PICK").waitFor();
 
-    // 7) Masthead Simulate Live Friend -> real server WS broadcasts for Maya, Sam, Jordan
-    await page.getByRole("button", { name: /Simulate Live Friend/i }).click();
-    await page.locator('[data-friend-id="maya"]').waitFor({ timeout: 5000 });
-    await page.locator('[data-friend-id="sam"]').waitFor({ timeout: 5000 });
-    await page.locator('[data-friend-id="jordan"]').waitFor({ timeout: 5000 });
+    // 7) Verify Simulate Live Friend is hidden on real rooms & test Sticky Thermal Split Receipt
+    assert.equal(
+      await page.getByRole("button", { name: /Simulate Live Friend/i }).count(),
+      0,
+      "Simulate Live Friend should not appear on real rooms"
+    );
 
-    // 8) Sticky Thermal Split Receipt: custom pledge + I'M IN/OUT + COPY SPLIT SUMMARY
     const owesEl = page.getByTestId("each-person-owes");
-    const initialOwes = await owesEl.innerText();
-    assert.equal(initialOwes.trim(), "$27.50"); // $110 / 4 (Casey, Maya, Sam, Jordan)
+    assert.equal((await owesEl.innerText()).trim(), "$110.00"); // $110 / 1 (Casey)
 
-    const jordanRow = page.locator('[data-friend-id="jordan"]');
-    await jordanRow.locator('input[type="number"]').fill("50");
+    const selfRow = page.locator('[data-friend-id]').first();
+    await selfRow.locator('input[type="number"]').fill("50");
     await page.waitForFunction(
-      () => document.querySelector('[data-testid="each-person-owes"]')?.textContent?.trim() === "$20.00"
-    ); // ($110 - $50) / 3 = $20.00
+      () => document.querySelector('[data-testid="each-person-owes"]')?.textContent?.trim() === "$60.00"
+    ); // STILL NEEDED: $110 - $50 = $60.00
 
-    const samRow = page.locator('[data-friend-id="sam"]');
-    await samRow.getByRole("button", { name: "✓ IN", exact: true }).click();
-    await samRow.getByRole("button", { name: "JOIN", exact: true }).waitFor();
-    await page.waitForFunction(
-      () => document.querySelector('[data-testid="each-person-owes"]')?.textContent?.trim() === "$30.00"
-    ); // ($110 - $50) / 2 = $30.00
+    await selfRow.getByRole("button", { name: "✓ IN", exact: true }).click();
+    await selfRow.getByRole("button", { name: "JOIN", exact: true }).waitFor();
 
     await page.getByRole("button", { name: /COPY SPLIT SUMMARY/i }).click();
     await page.getByRole("button", { name: /COPIED RECEIPT SUMMARY/i }).waitFor();
