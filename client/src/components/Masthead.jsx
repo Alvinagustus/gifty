@@ -5,7 +5,8 @@ export default function Masthead({
   screen,
   room,
   userName = 'You',
-  lastRoomCode = 'ALEX-88',
+  lastRoomCode = null,
+  hasLastRoom = false,
   connected = false,
   connectionStatus = 'idle',
   clientsOnline = 0,
@@ -163,13 +164,15 @@ export default function Masthead({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onToggleView}
-            className="font-mono-tech text-xs font-semibold px-3 py-1.5 bg-[#E84A27] text-white border-[1.5px] border-[#18181B] paper-shadow-sm hover:brightness-95 transition-all cursor-pointer"
-          >
-            {screen === 'room' ? '+ New Gift Tag' : '← Back to Table'}
-          </button>
+          {(screen === 'room' || hasLastRoom) && (
+            <button
+              type="button"
+              onClick={onToggleView}
+              className="font-mono-tech text-xs font-semibold px-3 py-1.5 bg-[#E84A27] text-white border-[1.5px] border-[#18181B] paper-shadow-sm hover:brightness-95 transition-all cursor-pointer"
+            >
+              {screen === 'room' ? '+ New Gift Tag' : '← Back to Table'}
+            </button>
+          )}
         </div>
       </div>
 

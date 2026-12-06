@@ -3,7 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import express from "express";
 import { WebSocketServer } from "ws";
-import { getContext, onShutdown } from "@netlify/server";
+import { getContext, onHealthCheck, onShutdown } from "@netlify/server";
 import { createStorage } from "../../server/storage.mjs";
 import { createRoomManager } from "../../server/roomManager.mjs";
 import {
@@ -13,6 +13,7 @@ import {
 } from "../../server/scraper.mjs";
 
 export const config = {
+  path: ["/api/*", "/ws"],
   includedFiles: ["../../client/dist/index.html"],
 };
 
@@ -35,7 +36,34 @@ function runWaitUntil(promise) {
 
 const app = express();
 app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  next();
+});
 app.use(express.json({ limit: "64kb" }));
+
+// Lightweight lazy-pruned fixed-window rate limiter (zero background timers)
+const rateBuckets = new Map();
+function checkRateLimit(bucketPrefix, req, maxPerMinute = 30) {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  const key = `${bucketPrefix}:${ip}`;
+  const now = Date.now();
+  if (rateBuckets.size > 1000) {
+    for (const [k, v] of rateBuckets) {
+      if (now >= v.resetAt) rateBuckets.delete(k);
+    }
+  }
+  const entry = rateBuckets.get(key);
+  if (!entry || now >= entry.resetAt) {
+    rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= maxPerMinute) return false;
+  entry.count += 1;
+  return true;
+}
 
 app.use((err, _req, res, next) => {
   if (err && err.type === "entity.parse.failed") {
@@ -56,6 +84,9 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.post("/api/rooms", async (req, res, next) => {
+  if (!checkRateLimit("rooms", req, 60)) {
+    return res.status(429).json({ error: "Too many rooms created; please wait a moment." });
+  }
   try {
     const { room, persistPromise } = await roomManager.createRoom(req.body || {});
     runWaitUntil(persistPromise);
@@ -82,6 +113,9 @@ app.get("/api/rooms/:code", async (req, res, next) => {
 });
 
 app.get("/api/scrape", async (req, res) => {
+  if (!checkRateLimit("scrape", req, 40)) {
+    return res.status(429).json({ error: "Too many scrape requests; please slow down." });
+  }
   const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
   if (!rawUrl) {
     return res.status(400).json({ error: "Missing url parameter" });
@@ -148,7 +182,6 @@ async function shutdownHandler({ drained = Promise.resolve() } = {}) {
     }
 
     await Promise.resolve(drained);
-    await storage.flushAll();
 
     await new Promise((resolve) => {
       const forceTimer = setTimeout(() => {
@@ -169,6 +202,8 @@ async function shutdownHandler({ drained = Promise.resolve() } = {}) {
       });
     });
 
+    await storage.flushAll();
+
     server.closeIdleConnections?.();
     await new Promise((resolve) => {
       if (!server.listening) return resolve();
@@ -179,6 +214,15 @@ async function shutdownHandler({ drained = Promise.resolve() } = {}) {
 }
 
 onShutdown(shutdownHandler);
+onHealthCheck(() => ({
+  utilization: {
+    ws_slots: Math.min(1, wss.clients.size / 200),
+  },
+  namedMetrics: {
+    ws_clients: wss.clients.size,
+    rooms_cached: storage.getCachedCount(),
+  },
+}));
 
 const rawPort = process.env.PORT;
 const port =

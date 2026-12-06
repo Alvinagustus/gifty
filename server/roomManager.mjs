@@ -251,6 +251,8 @@ export function createRoomManager({ storage }) {
   const roomDemoTimers = new Map(); // Map<roomCode, Set<Timeout>>
   const allDemoTimers = new Set(); // Set<Timeout>
 
+  storage.setPinnedChecker?.((code) => (roomSockets.get(code)?.size || 0) > 0);
+
   function getClientsOnline(roomCode) {
     return roomSockets.get(roomCode)?.size || 0;
   }
@@ -472,6 +474,10 @@ export function createRoomManager({ storage }) {
       if (typeof online === "boolean") existing.online = online;
       if (typeof isBot === "boolean") existing.isBot = isBot;
       return existing;
+    }
+
+    if (room.friends.length >= 60) {
+      return room.friends[room.friends.length - 1];
     }
 
     const colors = pickBadgeColors(room.friends.length);
@@ -807,9 +813,10 @@ export function createRoomManager({ storage }) {
           sendJson(ws, { type: "ERROR", payload: { message: "Pitch title is required" } });
           return;
         }
-        const rawPrice = Number(payload.price);
+        const rawPrice =
+          typeof payload.price === "boolean" ? NaN : Number(payload.price);
         const price =
-          Number.isFinite(rawPrice) && rawPrice >= 0
+          Number.isFinite(rawPrice) && rawPrice >= 0 && rawPrice <= 1_000_000
             ? Number(rawPrice.toFixed(2))
             : 0;
         const url = sanitizeOptionalHttpUrl(payload.url);
@@ -818,8 +825,7 @@ export function createRoomManager({ storage }) {
         const tag =
           String(payload.tag || "").trim().slice(0, 40) || "#Consumable";
         const note = String(payload.note || "").trim().slice(0, 400);
-        const pitchedBy =
-          String(payload.pitchedBy || senderName).trim().slice(0, 40) || "You";
+        const pitchedBy = String(senderName || "You").trim().slice(0, 40) || "You";
 
         const pitch = {
           id: `p-${crypto.randomUUID().slice(0, 8)}`,
@@ -877,13 +883,25 @@ export function createRoomManager({ storage }) {
           sendJson(ws, { type: "ERROR", payload: { message: "Display name is required" } });
           return;
         }
+        const prevFriend = room.friends.find((f) => f.id === clientId);
+        const prevName = prevFriend?.name || null;
         const friend = upsertFriend(room, {
           id: clientId,
           name: nextName,
           online: true,
         });
+        if (prevName && prevName !== friend.name) {
+          for (const pitch of room.pitches) {
+            if (pitch.pitchedBy === prevName) {
+              pitch.pitchedBy = friend.name;
+            }
+          }
+        }
         room.updatedAt = new Date().toISOString();
-        room.tickerLog = `${friend.name} joined the table`;
+        room.tickerLog =
+          prevName && prevName !== friend.name && prevName !== "You"
+            ? `${prevName} is now ${friend.name}`
+            : `${friend.name} joined the table`;
         storage.saveRoom(room);
         broadcastPresence(room);
         broadcastSyncState(room);
@@ -944,6 +962,13 @@ export function createRoomManager({ storage }) {
               sendJson(ws, {
                 type: "ERROR",
                 payload: { message: "Pledge must be a non-negative number" },
+              });
+              return;
+            }
+            if (num > 1_000_000) {
+              sendJson(ws, {
+                type: "ERROR",
+                payload: { message: "Pledge exceeds maximum allowed amount" },
               });
               return;
             }

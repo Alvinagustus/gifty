@@ -26,18 +26,30 @@ export function createStorage(options = {}) {
   const roomsCache = new Map();
   const inFlightByRoom = new Map();
   const dirtyRooms = new Set();
+  const failedRooms = new Set();
+  let pinnedChecker = typeof options.isRoomPinned === "function" ? options.isRoomPinned : null;
+
+  function setPinnedChecker(fn) {
+    pinnedChecker = typeof fn === "function" ? fn : null;
+  }
 
   function setCachedRoom(code, snapshot) {
     if (roomsCache.has(code)) {
       roomsCache.delete(code);
     }
     roomsCache.set(code, snapshot);
-    while (roomsCache.size > MAX_CACHED_ROOMS) {
-      const oldestKey = roomsCache.keys().next().value;
-      if (!oldestKey || oldestKey === code || inFlightByRoom.has(oldestKey)) {
-        break;
+    if (roomsCache.size > MAX_CACHED_ROOMS) {
+      for (const candidate of roomsCache.keys()) {
+        if (roomsCache.size <= MAX_CACHED_ROOMS) break;
+        if (
+          candidate === code ||
+          inFlightByRoom.has(candidate) ||
+          (pinnedChecker && pinnedChecker(candidate))
+        ) {
+          continue;
+        }
+        roomsCache.delete(candidate);
       }
-      roomsCache.delete(oldestKey);
     }
   }
 
@@ -98,11 +110,14 @@ export function createStorage(options = {}) {
 
           try {
             await activeStore.setJSON(code, snapshot);
+            failedRooms.delete(code);
           } catch (err) {
             if (!injectedStore && isMissingBlobsEnvError(err)) {
               disableBlobsOnce(err);
+              failedRooms.delete(code);
               break;
             }
+            failedRooms.add(code);
             console.error(`[storage] Failed to persist room ${code}:`, err);
             break;
           }
@@ -130,6 +145,10 @@ export function createStorage(options = {}) {
     try {
       const data = await activeStore.get(code, { type: "json" });
       if (data && typeof data === "object") {
+        // Clear stale ephemeral presence loaded from durable storage on cold start
+        if (Array.isArray(data.friends)) {
+          data.friends = data.friends.map((f) => ({ ...f, online: false }));
+        }
         setCachedRoom(code, data);
         return data;
       }
@@ -160,6 +179,13 @@ export function createStorage(options = {}) {
   }
 
   async function flushAll() {
+    // Re-queue any transient write failures once during shutdown flush
+    for (const code of [...failedRooms]) {
+      failedRooms.delete(code);
+      if (roomsCache.has(code)) {
+        dirtyRooms.add(code);
+      }
+    }
     while (inFlightByRoom.size > 0 || dirtyRooms.size > 0) {
       for (const code of [...dirtyRooms]) {
         if (!inFlightByRoom.has(code)) {
@@ -191,6 +217,7 @@ export function createStorage(options = {}) {
     saveRoom,
     flushAll,
     getCachedCount,
+    setPinnedChecker,
     isBlobsEnabled: () => Boolean(injectedStore || (!blobsDisabled && resolveStore())),
   };
 }

@@ -5,7 +5,7 @@ export default function LandingDossier({
   onCreateRoom,
   onTryDemoRoom,
   onReturnToTable,
-  lastRoomCode = 'ALEX-88',
+  lastRoomCode = null,
   lastRoomTitle = null,
   busyAction = null,
   errorMessage = null,
@@ -68,15 +68,17 @@ export default function LandingDossier({
             </button>
           </div>
 
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={onReturnToTable}
-              className="font-mono-tech text-xs font-bold underline underline-offset-4 hover:text-[#E84A27] cursor-pointer text-left"
-            >
-              → Return to {returnTitle} (#{returnCode})
-            </button>
-          </div>
+          {lastRoomCode && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={onReturnToTable}
+                className="font-mono-tech text-xs font-bold underline underline-offset-4 hover:text-[#E84A27] cursor-pointer text-left"
+              >
+                → Return to {returnTitle} (#{returnCode})
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Physical Gift-Tag Dossier Form */}

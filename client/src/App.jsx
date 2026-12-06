@@ -51,12 +51,14 @@ function hasStoredUserName() {
 
 function getStoredLastRoom() {
   try {
+    const code = window.localStorage.getItem(LAST_ROOM_CODE_KEY);
+    if (!code) return { code: null, title: null };
     return {
-      code: window.localStorage.getItem(LAST_ROOM_CODE_KEY) || 'ALEX-88',
+      code,
       title: window.localStorage.getItem(LAST_ROOM_TITLE_KEY) || null,
     };
   } catch {
-    return { code: 'ALEX-88', title: null };
+    return { code: null, title: null };
   }
 }
 
@@ -460,6 +462,7 @@ export default function App() {
         room={room}
         userName={userName}
         lastRoomCode={route.roomCode || lastRoom.code}
+        hasLastRoom={Boolean(lastRoom.code)}
         connected={connected}
         connectionStatus={connectionStatus}
         clientsOnline={clientsOnline}
@@ -672,7 +675,7 @@ export default function App() {
                 .getElementById('split-receipt')
                 ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
-            className="lg:hidden fixed bottom-4 right-4 z-30 px-3.5 py-2.5 bg-[#18181B] text-[#F6F3EB] border-[1.5px] border-[#18181B] paper-shadow-sm font-mono-tech text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+            className="lg:hidden fixed bottom-4 left-4 z-30 px-3.5 py-2.5 bg-[#18181B] text-[#F6F3EB] border-[1.5px] border-[#18181B] paper-shadow-sm font-mono-tech text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer"
           >
             <span className="w-2 h-2 rounded-full bg-[#2F6F4E]" />
             <span>

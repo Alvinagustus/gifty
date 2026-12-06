@@ -58,7 +58,7 @@ flowchart LR
 ### Netlify Server Capabilities Used
 - **Single-Entry Persistent Runtime (`netlify/server/index.mjs`):** Self-starts Express + `ws` WebSocket server on `process.env.PORT` in `<500ms` (using `import.meta.dirname` for static/SPA resolution and zero `setInterval` keep-alives so scale-to-zero works as designed).
 - **Zero-Drop Graceful Restarts (`@netlify/server` `onShutdown`):** On deploy or instance replacement, the server flushes all pending `@netlify/blobs` writes and closes active WebSockets with close code **`1012` (`"Server restarting"`)**; the client hook (`useRoomSocket.js`) detects `1012` and reconnects at **`0ms`** (with exponential backoff for network drops).
-- **Hybrid Memory + `@netlify/blobs` Persistence:** Active rooms run in fast in-memory state for instant WebSocket broadcasts while serialized JSON snapshots persist via `getContext().waitUntil()` so rooms survive scale-to-zero and server restarts.
+- **Hybrid Memory + `@netlify/blobs` Persistence:** Active rooms run in fast in-memory state for instant WebSocket broadcasts while serialized JSON snapshots persist to `@netlify/blobs` (`consistency: "strong"`), using `getContext().waitUntil()` on HTTP room creation/seeding and coalesced writes + `onShutdown` `flushAll()` for WebSocket mutations.
 - **SSRF-Hardened Server-Side Link Scraper (`/api/scrape?url=...`):** Avoids browser CORS restrictions by parsing OpenGraph and JSON-LD product metadata (`title`, `image`, `price`, `url`) with `cheerio`, enforcing DNS IP validation before fetch and across every redirect (blocking loopback, private, link-local, CGNAT, and `169.254.169.254`), a 1 MB streaming cap, and a 3-second timeout fallback.
 
 ---
@@ -85,7 +85,9 @@ flowchart LR
 | `VETO_GIFT` | Client → Server | Applies or removes a rubber-stamp veto (`ALREADY OWNS`, `TOO CLUTTERY`, `OVER BUDGET`) |
 | `TOGGLE_CHIP_IN` | Client → Server | Toggles `"I'M IN"` / `"OUT"` or updates a custom pledge amount, recalculating splits live |
 | `LOCK_WINNER` | Client → Server | Locks/unlocks the winning gift on the Thermal Split Receipt |
+| `UPDATE_NAME` | Client → Server | Updates a contributor's display name, initials, and authored cards in-place without reconnecting |
 | `TRIGGER_DEMO_BOTS` | Client → Server | Runs staged server-side broadcasts from *Maya*, *Sam*, and *Jordan* |
+| `ERROR` | Server → Client | Surfaces validation or room-limit errors cleanly in the live notice ticker |
 
 ---
 
