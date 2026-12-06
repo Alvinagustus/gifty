@@ -92,32 +92,56 @@ export default function SplitReceipt({
 
           {/* Per-Person Split Math Box */}
           <div className="mt-3 p-3.5 bg-[#F6F3EB] border-[1.5px] border-[#18181B] space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="font-mono-tech text-[10px] font-bold uppercase text-[#18181B]/65">
-                  EACH PERSON OWES
+            {(() => {
+              const allCustom = split.equalCount === 0 && split.customCount > 0;
+              const isShort = allCustom && split.uncoveredAmount > 0;
+              const isFunded = allCustom && split.uncoveredAmount === 0;
+              const headlineLabel = isShort
+                ? 'STILL NEEDED'
+                : isFunded
+                ? 'FULLY FUNDED'
+                : 'EACH PERSON OWES';
+              const headlineValue = isShort
+                ? split.uncoveredAmount
+                : isFunded
+                ? split.customTotal
+                : split.eachEqualOwes;
+              const headlineColor = isShort ? 'text-[#B45309]' : 'text-[#2F6F4E]';
+
+              return (
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-mono-tech text-[10px] font-bold uppercase text-[#18181B]/65">
+                      {headlineLabel}
+                    </div>
+                    <div className="font-mono-tech text-[11px] text-[#18181B]/75 mt-0.5">
+                      {allCustom ? (
+                        <>
+                          {formatCurrency(split.customTotal)} pledged of{' '}
+                          {formatCurrency(split.giftTotal)}
+                        </>
+                      ) : split.customCount > 0 ? (
+                        <>
+                          {formatCurrency(split.remainingToSplit)} ÷ {split.equalCount}{' '}
+                          equal
+                        </>
+                      ) : (
+                        <>
+                          {formatCurrency(split.giftTotal)} ÷ {split.equalCount}{' '}
+                          {split.equalCount === 1 ? 'friend' : 'friends'}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div
+                    data-testid="each-person-owes"
+                    className={`font-mono-tech text-2xl font-extrabold ${headlineColor}`}
+                  >
+                    {formatCurrency(headlineValue)}
+                  </div>
                 </div>
-                <div className="font-mono-tech text-[11px] text-[#18181B]/75 mt-0.5">
-                  {split.customCount > 0 ? (
-                    <>
-                      {formatCurrency(split.remainingToSplit)} ÷ {split.equalCount}{' '}
-                      equal
-                    </>
-                  ) : (
-                    <>
-                      {formatCurrency(split.giftTotal)} ÷ {split.equalCount}{' '}
-                      {split.equalCount === 1 ? 'friend' : 'friends'}
-                    </>
-                  )}
-                </div>
-              </div>
-              <div
-                data-testid="each-person-owes"
-                className="font-mono-tech text-2xl font-extrabold text-[#2F6F4E]"
-              >
-                {formatCurrency(split.eachEqualOwes)}
-              </div>
-            </div>
+              );
+            })()}
 
             {split.customCount > 0 && (
               <div className="font-mono-tech text-[10px] text-[#18181B]/70 border-t border-[#18181B]/15 pt-1.5">
