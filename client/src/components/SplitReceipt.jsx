@@ -302,13 +302,18 @@ export default function SplitReceipt({
                     <button
                       type="button"
                       onClick={() => handleToggleInClick(friend)}
+                      title={
+                        friend.isIn
+                          ? 'Currently in the split — click to opt out'
+                          : 'Currently out — enter pledge and click to join'
+                      }
                       className={`px-2 py-0.5 border border-[#18181B] text-[10px] cursor-pointer transition-colors ${
                         friend.isIn
-                          ? 'bg-[#2F6F4E] text-white'
-                          : 'bg-white text-[#18181B]/70 hover:bg-[#18181B] hover:text-white'
+                          ? 'bg-[#2F6F4E] hover:bg-[#B91C1C] text-white'
+                          : 'bg-white text-[#18181B] hover:bg-[#2F6F4E] hover:text-white'
                       }`}
                     >
-                      {friend.isIn ? "I'M IN" : 'OUT'}
+                      {friend.isIn ? '✓ IN' : 'JOIN'}
                     </button>
 
                     {!friend.isIn && friend.id === clientId && onRemoveContributor && (
@@ -330,7 +335,7 @@ export default function SplitReceipt({
 
           {pledgeHintId && (
             <p className="mt-2 font-mono-tech text-[10px] font-bold text-[#E84A27]">
-              Enter a pledge amount ($) first, then click OUT → I&apos;M IN.
+              Enter a pledge amount ($) first, then click JOIN.
             </p>
           )}
 

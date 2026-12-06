@@ -231,8 +231,8 @@ async function run() {
     ); // ($110 - $50) / 3 = $20.00
 
     const samRow = page.locator('[data-friend-id="sam"]');
-    await samRow.getByRole("button", { name: "I'M IN", exact: true }).click();
-    await samRow.getByRole("button", { name: "OUT", exact: true }).waitFor();
+    await samRow.getByRole("button", { name: "✓ IN", exact: true }).click();
+    await samRow.getByRole("button", { name: "JOIN", exact: true }).waitFor();
     await page.waitForFunction(
       () => document.querySelector('[data-testid="each-person-owes"]')?.textContent?.trim() === "$30.00"
     ); // ($110 - $50) / 2 = $30.00
