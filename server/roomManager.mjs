@@ -1002,6 +1002,15 @@ export function createRoomManager({ storage }) {
           sendJson(ws, { type: "ERROR", payload: { message: "Contributor not found" } });
           return;
         }
+        const isDemoRoom =
+          room.code.startsWith("DEMO-") || room.code === "ALEX-88";
+        if (friend.id !== clientId && !friend.isBot && !isDemoRoom) {
+          sendJson(ws, {
+            type: "ERROR",
+            payload: { message: "You can only edit your own contribution" },
+          });
+          return;
+        }
 
         if (payload.pledge !== undefined) {
           if (

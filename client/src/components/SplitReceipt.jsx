@@ -226,111 +226,142 @@ export default function SplitReceipt({
           </div>
 
           <div className="space-y-2">
-            {friends.map((friend) => {
-              const owed = split.perFriendAmounts?.[friend.id] ?? 0;
-              const serverPledgeStr =
-                friend.pledge !== null &&
-                friend.pledge !== undefined &&
-                Number.isFinite(Number(friend.pledge))
-                  ? String(friend.pledge)
-                  : '';
-              const inputValue =
-                focusedFriendId === friend.id && draftValues[friend.id] !== undefined
-                  ? draftValues[friend.id]
-                  : serverPledgeStr;
+            {(() => {
+              const roomCodeUpper = String(room?.code || '').toUpperCase();
+              const isDemoRoom =
+                roomCodeUpper.startsWith('DEMO-') || roomCodeUpper === 'ALEX-88';
 
-              return (
-                <div
-                  key={friend.id}
-                  data-friend-id={friend.id}
-                  className={`w-full px-3 py-2 border-[1.5px] border-[#18181B] flex items-center justify-between gap-2 transition-all ${
-                    friend.isIn
-                      ? 'bg-[#F2F7F4] text-[#18181B]'
-                      : 'bg-[#F6F3EB]/60 text-[#18181B]/55'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      style={{
-                        backgroundColor: friend.badgeBg || '#18181B',
-                        color: friend.badgeText || '#F6F3EB',
-                      }}
-                      className="relative w-6 h-6 rounded-full border border-[#18181B] font-mono-tech text-[10px] font-bold flex items-center justify-center shrink-0"
-                    >
-                      {friend.code}
-                    </span>
-                    <span className="font-semibold text-sm truncate">
-                      {friend.name}
-                    </span>
-                  </div>
+              return friends.map((friend) => {
+                const canEdit =
+                  friend.id === clientId || Boolean(friend.isBot) || isDemoRoom;
+                const owed = split.perFriendAmounts?.[friend.id] ?? 0;
+                const serverPledgeStr =
+                  friend.pledge !== null &&
+                  friend.pledge !== undefined &&
+                  Number.isFinite(Number(friend.pledge))
+                    ? String(friend.pledge)
+                    : '';
+                const inputValue =
+                  focusedFriendId === friend.id && draftValues[friend.id] !== undefined
+                    ? draftValues[friend.id]
+                    : serverPledgeStr;
 
-                  <div className="flex items-center gap-1.5 font-mono-tech text-xs font-bold shrink-0">
-                    <div className="relative w-16">
-                      <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-[#18181B]/55 pointer-events-none">
-                        $
+                return (
+                  <div
+                    key={friend.id}
+                    data-friend-id={friend.id}
+                    className={`w-full px-3 py-2 border-[1.5px] border-[#18181B] flex items-center justify-between gap-2 transition-all ${
+                      friend.isIn
+                        ? 'bg-[#F2F7F4] text-[#18181B]'
+                        : 'bg-[#F6F3EB]/60 text-[#18181B]/55'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        style={{
+                          backgroundColor: friend.badgeBg || '#18181B',
+                          color: friend.badgeText || '#F6F3EB',
+                        }}
+                        className="relative w-6 h-6 rounded-full border border-[#18181B] font-mono-tech text-[10px] font-bold flex items-center justify-center shrink-0"
+                      >
+                        {friend.code}
                       </span>
-                      <input
-                        ref={(el) => {
-                          pledgeInputRefs.current[friend.id] = el;
-                        }}
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        aria-label={`Custom pledge for ${friend.name}`}
-                        placeholder={friend.isIn ? 'Eq' : '$?'}
-                        value={inputValue}
-                        onFocus={() => setFocusedFriendId(friend.id)}
-                        onBlur={() => handlePledgeBlur(friend)}
-                        onChange={(e) => {
-                          setPledgeHintId(null);
-                          handlePledgeInputChange(friend, e.target.value);
-                        }}
-                        className={`w-full pl-4 pr-1 py-0.5 bg-white border text-[11px] font-mono-tech font-semibold text-[#18181B] focus:outline-none ${
-                          pledgeHintId === friend.id
-                            ? 'border-[#E84A27] ring-1 ring-[#E84A27]'
-                            : 'border-[#18181B]/40 focus:border-[#18181B]'
-                        }`}
-                      />
+                      <span className="font-semibold text-sm truncate">
+                        {friend.name}
+                      </span>
                     </div>
 
-                    {friend.isIn && (
-                      <span className="text-[#2F6F4E] min-w-[52px] text-right">
-                        {formatCurrency(owed)}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5 font-mono-tech text-xs font-bold shrink-0">
+                      {canEdit ? (
+                        <>
+                          <div className="relative w-16">
+                            <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] text-[#18181B]/55 pointer-events-none">
+                              $
+                            </span>
+                            <input
+                              ref={(el) => {
+                                pledgeInputRefs.current[friend.id] = el;
+                              }}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              aria-label={`Custom pledge for ${friend.name}`}
+                              placeholder={friend.isIn ? 'Eq' : '$?'}
+                              value={inputValue}
+                              onFocus={() => setFocusedFriendId(friend.id)}
+                              onBlur={() => handlePledgeBlur(friend)}
+                              onChange={(e) => {
+                                setPledgeHintId(null);
+                                handlePledgeInputChange(friend, e.target.value);
+                              }}
+                              className={`w-full pl-4 pr-1 py-0.5 bg-white border text-[11px] font-mono-tech font-semibold text-[#18181B] focus:outline-none ${
+                                pledgeHintId === friend.id
+                                  ? 'border-[#E84A27] ring-1 ring-[#E84A27]'
+                                  : 'border-[#18181B]/40 focus:border-[#18181B]'
+                              }`}
+                            />
+                          </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleToggleInClick(friend)}
-                      title={
-                        friend.isIn
-                          ? 'Currently in the split — click to opt out'
-                          : 'Currently out — enter pledge and click to join'
-                      }
-                      className={`px-2 py-0.5 border border-[#18181B] text-[10px] cursor-pointer transition-colors ${
-                        friend.isIn
-                          ? 'bg-[#2F6F4E] hover:bg-[#B91C1C] text-white'
-                          : 'bg-white text-[#18181B] hover:bg-[#2F6F4E] hover:text-white'
-                      }`}
-                    >
-                      {friend.isIn ? '✓ IN' : 'JOIN'}
-                    </button>
+                          {friend.isIn && (
+                            <span className="text-[#2F6F4E] min-w-[52px] text-right">
+                              {formatCurrency(owed)}
+                            </span>
+                          )}
 
-                    {!friend.isIn && friend.id === clientId && onRemoveContributor && (
-                      <button
-                        type="button"
-                        onClick={() => onRemoveContributor(friend)}
-                        title="Remove yourself from split"
-                        aria-label="Remove yourself from split"
-                        className="p-0.5 border border-[#18181B]/35 hover:border-[#B91C1C] hover:text-[#B91C1C] bg-white text-[#18181B]/60 transition-colors cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleInClick(friend)}
+                            title={
+                              friend.isIn
+                                ? 'Currently in the split — click to opt out'
+                                : 'Currently out — enter pledge and click to join'
+                            }
+                            className={`px-2 py-0.5 border border-[#18181B] text-[10px] cursor-pointer transition-colors ${
+                              friend.isIn
+                                ? 'bg-[#2F6F4E] hover:bg-[#B91C1C] text-white'
+                                : 'bg-white text-[#18181B] hover:bg-[#2F6F4E] hover:text-white'
+                            }`}
+                          >
+                            {friend.isIn ? '✓ IN' : 'JOIN'}
+                          </button>
+
+                          {!friend.isIn &&
+                            friend.id === clientId &&
+                            onRemoveContributor && (
+                              <button
+                                type="button"
+                                onClick={() => onRemoveContributor(friend)}
+                                title="Remove yourself from split"
+                                aria-label="Remove yourself from split"
+                                className="p-0.5 border border-[#18181B]/35 hover:border-[#B91C1C] hover:text-[#B91C1C] bg-white text-[#18181B]/60 transition-colors cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                        </>
+                      ) : (
+                        <>
+                          {friend.isIn && (
+                            <span className="text-[#2F6F4E] min-w-[52px] text-right">
+                              {formatCurrency(owed)}
+                            </span>
+                          )}
+                          <span
+                            className={`px-2 py-0.5 border border-[#18181B]/40 text-[10px] ${
+                              friend.isIn
+                                ? 'bg-[#2F6F4E]/15 text-[#2F6F4E]'
+                                : 'bg-[#F6F3EB] text-[#18181B]/55'
+                            }`}
+                          >
+                            {friend.isIn ? '✓ IN' : 'OUT'}
+                          </span>
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              });
+            })()}
           </div>
 
           {pledgeHintId && (
