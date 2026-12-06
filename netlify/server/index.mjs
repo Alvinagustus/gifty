@@ -36,6 +36,7 @@ function runWaitUntil(promise) {
 
 const app = express();
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
 app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -47,7 +48,12 @@ app.use(express.json({ limit: "64kb" }));
 // Lightweight lazy-pruned fixed-window rate limiter (zero background timers)
 const rateBuckets = new Map();
 function checkRateLimit(bucketPrefix, req, maxPerMinute = 30) {
-  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  const nfIp = req.headers?.["x-nf-client-connection-ip"];
+  const ip =
+    (typeof nfIp === "string" && nfIp.trim()) ||
+    req.ip ||
+    req.socket?.remoteAddress ||
+    "unknown";
   const key = `${bucketPrefix}:${ip}`;
   const now = Date.now();
   if (rateBuckets.size > 1000) {

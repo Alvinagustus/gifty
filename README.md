@@ -83,7 +83,9 @@ flowchart LR
 | `ADD_PITCH` | Client → Server | Pins a scraped or manual gift card with category tag, price, optional thumbnail, and margin note |
 | `VOTE_GIFT` | Client → Server | Toggles upvote and re-ranks contenders deterministically |
 | `VETO_GIFT` | Client → Server | Applies or removes a rubber-stamp veto (`ALREADY OWNS`, `TOO CLUTTERY`, `OVER BUDGET`) |
-| `TOGGLE_CHIP_IN` | Client → Server | Toggles `"I'M IN"` / `"OUT"` or updates a custom pledge amount, recalculating splits live |
+| `TOGGLE_CHIP_IN` | Client → Server | Toggles `✓ IN` / `JOIN` or updates a custom pledge amount (self-only on real rooms) |
+| `REMOVE_CONTRIBUTOR` | Client → Server | Removes yourself from the split receipt once toggled out |
+| `JOIN_CONTRIBUTOR` | Client → Server | Re-joins the split receipt with a specified pledge amount |
 | `LOCK_WINNER` | Client → Server | Locks/unlocks the winning gift on the Thermal Split Receipt |
 | `UPDATE_NAME` | Client → Server | Updates a contributor's display name, initials, and authored cards in-place without reconnecting |
 | `TRIGGER_DEMO_BOTS` | Client → Server | Runs staged server-side broadcasts from *Maya*, *Sam*, and *Jordan* |

@@ -696,7 +696,18 @@ export default function App() {
           >
             <span className="w-2 h-2 rounded-full bg-[#2F6F4E]" />
             <span>
-              RECEIPT {selectedGift ? `• ${formatCurrency(activeSplit.eachEqualOwes)}/EA` : ''} ↓
+              {(() => {
+                if (!selectedGift) return 'RECEIPT ↓';
+                const allCustom =
+                  activeSplit.equalCount === 0 && activeSplit.customCount > 0;
+                if (allCustom && activeSplit.uncoveredAmount > 0) {
+                  return `RECEIPT • ${formatCurrency(activeSplit.uncoveredAmount)} LEFT ↓`;
+                }
+                if (allCustom) {
+                  return 'RECEIPT • FUNDED ↓';
+                }
+                return `RECEIPT • ${formatCurrency(activeSplit.eachEqualOwes)}/EA ↓`;
+              })()}
             </span>
           </button>
         </main>
