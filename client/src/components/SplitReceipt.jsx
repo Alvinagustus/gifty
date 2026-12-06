@@ -311,12 +311,12 @@ export default function SplitReceipt({
                       {friend.isIn ? "I'M IN" : 'OUT'}
                     </button>
 
-                    {!friend.isIn && onRemoveContributor && (
+                    {!friend.isIn && friend.id === clientId && onRemoveContributor && (
                       <button
                         type="button"
                         onClick={() => onRemoveContributor(friend)}
-                        title={`Remove ${friend.name} from split`}
-                        aria-label={`Remove ${friend.name} from split`}
+                        title="Remove yourself from split"
+                        aria-label="Remove yourself from split"
                         className="p-0.5 border border-[#18181B]/35 hover:border-[#B91C1C] hover:text-[#B91C1C] bg-white text-[#18181B]/60 transition-colors cursor-pointer"
                       >
                         <X className="w-3 h-3" />

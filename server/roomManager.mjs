@@ -937,18 +937,24 @@ export function createRoomManager({ storage }) {
       }
 
       case "REMOVE_CONTRIBUTOR": {
-        const targetId = String(payload.friendId || clientId).trim();
-        const idx = room.friends.findIndex((f) => f.id === targetId);
+        const requestedId = String(payload.friendId || clientId).trim();
+        if (requestedId && requestedId !== clientId) {
+          sendJson(ws, {
+            type: "ERROR",
+            payload: { message: "You can only remove yourself from the split" },
+          });
+          return;
+        }
+        const idx = room.friends.findIndex((f) => f.id === clientId);
         if (idx === -1) {
           sendJson(ws, { type: "ERROR", payload: { message: "Contributor not found" } });
           return;
         }
         const target = room.friends[idx];
-        // Allow removing yourself or any contributor already marked OUT
-        if (target.id !== clientId && target.isIn) {
+        if (target.isIn) {
           sendJson(ws, {
             type: "ERROR",
-            payload: { message: "Set contributor to OUT before removing" },
+            payload: { message: "Toggle OUT before removing yourself from the split" },
           });
           return;
         }
