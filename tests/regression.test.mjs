@@ -271,12 +271,25 @@ test("Cold-start (<10s), WS malformed frames, XSS URI stripping, and concurrent 
   const createRes = await fetch(`${baseUrl}/api/rooms`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: "Adversarial Room", hostName: "Alice", clientId: "u-1" }),
+    body: JSON.stringify({
+      title: "Adversarial Room",
+      hostName: "Alice",
+      clientId: "alice-secret-token",
+      code: "CUSTOM-99",
+    }),
   });
   assert.equal(createRes.status, 201);
-  const { code } = await createRes.json();
+  const created = await createRes.json();
+  const { code } = created;
+  // Finding #5: high-entropy Base32 code, ignoring user-supplied code
+  assert.notEqual(code, "CUSTOM-99");
+  assert.match(code, /^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  // Finding #1: public room MUST NOT leak clientId or _tokenToMember
+  assert.equal(created._tokenToMember, undefined);
+  assert.ok(!created.friends.some((f) => f.id === "alice-secret-token"));
+  const alicePublicId = created.friends[0].id;
 
-  const ws = new WebSocket(`${wsBase}?room=${code}&name=Alice&clientId=u-1`);
+  const ws = new WebSocket(`${wsBase}?room=${code}&name=Alice&clientId=alice-secret-token`);
   const received = [];
   ws.on("message", (d) => received.push(JSON.parse(String(d))));
   await new Promise((resolve, reject) => {
@@ -284,12 +297,31 @@ test("Cold-start (<10s), WS malformed frames, XSS URI stripping, and concurrent 
     ws.once("error", reject);
   });
   await new Promise((r) => setTimeout(r, 80));
+  const initialSync = received.find((m) => m.type === "SYNC_STATE");
+  assert.equal(initialSync.payload.selfMemberId, alicePublicId);
   received.length = 0;
+
+  // Finding #1 impersonation attempt: Mallory steals alicePublicId and tries to take over Alice
+  const malloryWs = new WebSocket(`${wsBase}?room=${code}&name=Mallory&clientId=${alicePublicId}`);
+  const malloryMsgs = [];
+  malloryWs.on("message", (d) => malloryMsgs.push(JSON.parse(String(d))));
+  await new Promise((resolve, reject) => {
+    malloryWs.once("open", resolve);
+    malloryWs.once("error", reject);
+  });
+  await new Promise((r) => setTimeout(r, 80));
+  malloryWs.send(
+    JSON.stringify({ type: "TOGGLE_CHIP_IN", payload: { friendId: alicePublicId, pledge: 0.01 } })
+  );
+  await new Promise((r) => setTimeout(r, 80));
+  const malloryErrors = malloryMsgs.filter((m) => m.type === "ERROR").map((m) => m.payload.message);
+  assert.ok(malloryErrors.includes("You can only edit your own contribution"));
+  malloryWs.close();
 
   // Invalid JSON, unknown type, negative pledge
   ws.send("{not-valid-json");
   ws.send(JSON.stringify({ type: "UNKNOWN_EVENT", payload: {} }));
-  ws.send(JSON.stringify({ type: "TOGGLE_CHIP_IN", payload: { friendId: "u-1", pledge: -10 } }));
+  ws.send(JSON.stringify({ type: "TOGGLE_CHIP_IN", payload: { friendId: alicePublicId, pledge: -10 } }));
   // javascript: URLs stripped, negative price clamped to 0
   ws.send(
     JSON.stringify({
@@ -302,28 +334,31 @@ test("Cold-start (<10s), WS malformed frames, XSS URI stripping, and concurrent 
       },
     })
   );
-  // Simultaneous demo bot spam
-  for (let i = 0; i < 5; i++) {
-    ws.send(JSON.stringify({ type: "TRIGGER_DEMO_BOTS", payload: {} }));
-  }
+  // Finding #2: TRIGGER_DEMO_BOTS must be rejected on real (non-demo) rooms
+  ws.send(JSON.stringify({ type: "TRIGGER_DEMO_BOTS", payload: {} }));
 
-  await new Promise((r) => setTimeout(r, 1400));
+  await new Promise((r) => setTimeout(r, 250));
 
   const errors = received.filter((m) => m.type === "ERROR").map((m) => m.payload.message);
   assert.ok(errors.includes("Invalid JSON message"));
   assert.ok(errors.some((e) => e.includes("Unknown event type")));
   assert.ok(errors.includes("Pledge must be a non-negative number"));
+  assert.ok(errors.includes("Demo bots are only available in demo rooms"));
 
   const latestSync = [...received].reverse().find((m) => m.type === "SYNC_STATE");
   assert.ok(latestSync);
+  // Verify Alice was NOT renamed to Mallory or edited
+  const aliceEntry = latestSync.payload.room.friends.find((f) => f.id === alicePublicId);
+  assert.equal(aliceEntry.name, "Alice");
+  assert.equal(aliceEntry.pledge, null);
+  // Verify bots were NOT injected into real room
+  assert.ok(!latestSync.payload.room.friends.some((f) => f.isBot));
+
   const xssPitch = latestSync.payload.room.pitches.find((p) => p.title === "XSS Probe");
   assert.ok(xssPitch);
   assert.equal(xssPitch.price, 0);
   assert.equal(xssPitch.url, "");
   assert.equal(xssPitch.image, null);
-
-  const friendIds = latestSync.payload.room.friends.map((f) => f.id);
-  assert.equal(new Set(friendIds).size, friendIds.length, "Concurrent demo bot spam must not duplicate friends");
 
   ws.close();
 });

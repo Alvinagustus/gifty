@@ -5,7 +5,10 @@ import express from "express";
 import { WebSocketServer } from "ws";
 import { getContext, onHealthCheck, onShutdown } from "@netlify/server";
 import { createStorage } from "../../server/storage.mjs";
-import { createRoomManager } from "../../server/roomManager.mjs";
+import {
+  createRoomManager,
+  sanitizeRoomForPublic,
+} from "../../server/roomManager.mjs";
 import {
   InvalidUrlError,
   SsrfError,
@@ -112,7 +115,7 @@ app.get("/api/rooms/:code", async (req, res, next) => {
     if (!room) {
       return res.status(404).json({ error: "Room not found", code: normalizedCode });
     }
-    return res.json(room);
+    return res.json(sanitizeRoomForPublic(room));
   } catch (err) {
     return next(err);
   }

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Plus, X } from 'lucide-react';
 import { computeSplit, formatCurrency } from '../utils/splitMath.js';
 
@@ -21,6 +21,36 @@ export default function SplitReceipt({
   const [joinPledge, setJoinPledge] = useState('');
   const [joinError, setJoinError] = useState('');
   const pledgeInputRefs = useRef({});
+  const debounceTimersRef = useRef({});
+
+  useEffect(() => {
+    return () => {
+      for (const timer of Object.values(debounceTimersRef.current)) {
+        clearTimeout(timer);
+      }
+      debounceTimersRef.current = {};
+    };
+  }, []);
+
+  const clearPledgeDebounce = (friendId) => {
+    if (debounceTimersRef.current[friendId]) {
+      clearTimeout(debounceTimersRef.current[friendId]);
+      delete debounceTimersRef.current[friendId];
+    }
+  };
+
+  const commitPledgeValue = (friend, rawValue) => {
+    clearPledgeDebounce(friend.id);
+    const trimmed = String(rawValue ?? '').trim();
+    if (trimmed === '') {
+      onChangePledge(friend, null);
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      onChangePledge(friend, Number(parsed.toFixed(2)));
+    }
+  };
 
   const friends = room?.friends || [];
   const isSelfInRoster = Boolean(clientId && friends.some((f) => f.id === clientId));
@@ -70,26 +100,23 @@ export default function SplitReceipt({
   const handlePledgeInputChange = (friend, rawValue) => {
     setDraftValues((prev) => ({ ...prev, [friend.id]: rawValue }));
 
-    // When currently OUT, hold the draft locally until the user clicks OUT -> I'M IN
+    // When currently OUT, hold the draft locally until the user clicks JOIN
     if (!friend.isIn) {
       return;
     }
 
-    const trimmed = rawValue.trim();
-    if (trimmed === '') {
-      onChangePledge(friend, null);
-      return;
-    }
-
-    const parsed = Number(trimmed);
-    if (Number.isFinite(parsed) && parsed >= 0) {
-      onChangePledge(friend, Number(parsed.toFixed(2)));
-    }
+    clearPledgeDebounce(friend.id);
+    debounceTimersRef.current[friend.id] = setTimeout(() => {
+      commitPledgeValue(friend, rawValue);
+    }, 250);
   };
 
   const handlePledgeBlur = (friend) => {
     setFocusedFriendId(null);
     if (!friend.isIn) return;
+    if (draftValues[friend.id] !== undefined) {
+      commitPledgeValue(friend, draftValues[friend.id]);
+    }
     setDraftValues((prev) => {
       const next = { ...prev };
       delete next[friend.id];
@@ -227,9 +254,7 @@ export default function SplitReceipt({
 
           <div className="space-y-2">
             {(() => {
-              const roomCodeUpper = String(room?.code || '').toUpperCase();
-              const isDemoRoom =
-                roomCodeUpper.startsWith('DEMO-') || roomCodeUpper === 'ALEX-88';
+              const isDemoRoom = Boolean(room?.isDemo);
 
               return friends.map((friend) => {
                 const canEdit =
@@ -290,6 +315,16 @@ export default function SplitReceipt({
                               value={inputValue}
                               onFocus={() => setFocusedFriendId(friend.id)}
                               onBlur={() => handlePledgeBlur(friend)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  if (friend.isIn) {
+                                    commitPledgeValue(friend, e.currentTarget.value);
+                                  } else {
+                                    handleToggleInClick(friend);
+                                  }
+                                }
+                              }}
                               onChange={(e) => {
                                 setPledgeHintId(null);
                                 handlePledgeInputChange(friend, e.target.value);

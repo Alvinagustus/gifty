@@ -51,6 +51,7 @@ export function useRoomSocket({
 } = {}) {
   const [room, setRoom] = useState(null);
   const [split, setSplit] = useState(null);
+  const [selfMemberId, setSelfMemberId] = useState('');
   const [clientsOnline, setClientsOnline] = useState(0);
   const [connected, setConnected] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState('idle');
@@ -90,6 +91,7 @@ export function useRoomSocket({
     if (!roomCode) {
       setRoom(null);
       setSplit(null);
+      setSelfMemberId('');
       setConnected(false);
       setConnectionStatus('idle');
       setRoomError(null);
@@ -154,6 +156,9 @@ export function useRoomSocket({
         if (type === 'SYNC_STATE' && payload?.room) {
           setRoom(payload.room);
           setSplit(payload.split || null);
+          if (typeof payload.selfMemberId === 'string' && payload.selfMemberId) {
+            setSelfMemberId(payload.selfMemberId);
+          }
           if (typeof payload.clientsOnline === 'number') {
             setClientsOnline(payload.clientsOnline);
           }
@@ -241,6 +246,7 @@ export function useRoomSocket({
     room,
     setRoom,
     split,
+    selfMemberId,
     clientsOnline,
     connected,
     connectionStatus,

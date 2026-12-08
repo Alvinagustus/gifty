@@ -140,6 +140,6 @@ npm start
 
 ### Automated Verification
 ```bash
-npm run test:unit   # 25 unit, SSRF security, split-math & WebSocket lifecycle tests
-npm run test:e2e    # Desktop & mobile Playwright E2E suite (0 console/page errors)
+npm run test:unit   # Unit, SSRF security, split-math, auth & WebSocket lifecycle tests
+npm run test:e2e    # Desktop & mobile Playwright E2E suite (auto-detects Chrome/Chromium/Edge, or set CHROME_PATH)
 ```

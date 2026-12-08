@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { chromium } from "playwright-core";
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
@@ -10,9 +10,20 @@ const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
 function findSystemBrowser() {
   const candidates = [
     process.env.CHROME_PATH,
+    // Windows
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    // macOS
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    // Linux
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
   ].filter(Boolean);
 
   for (const exe of candidates) {
@@ -20,8 +31,29 @@ function findSystemBrowser() {
       return exe;
     }
   }
+
+  // Fallback: probe PATH on POSIX systems
+  if (process.platform !== "win32") {
+    for (const bin of ["google-chrome", "chromium", "chromium-browser"]) {
+      try {
+        const found = execFileSync("which", [bin], { encoding: "utf8" }).trim();
+        if (found && fs.existsSync(found)) return found;
+      } catch {
+        // continue
+      }
+    }
+  }
+
+  // Fallback: Playwright's bundled Chromium if installed
+  try {
+    const pwPath = chromium.executablePath();
+    if (pwPath && fs.existsSync(pwPath)) return pwPath;
+  } catch {
+    // ignore
+  }
+
   throw new Error(
-    `No system Chrome or Edge executable found. Checked: ${candidates.join(", ")}`
+    `No Chrome, Chromium, or Edge executable found. Set CHROME_PATH to a browser binary. Checked: ${candidates.join(", ")}`
   );
 }
 
@@ -110,7 +142,7 @@ async function run() {
     await assertNoHorizontalOverflow(page, "Landing Desktop 1440x900");
 
     await page.getByRole("button", { name: /Try Live Demo Room/i }).click();
-    await page.waitForURL(/\/room\/DEMO-\d+/);
+    await page.waitForURL(/\/room\/DEMO-[A-Z0-9]{8,}/);
 
     // Wait for WS connection and simulated teammates (Maya, Sam, Jordan)
     await page.getByText(/LIVE \(\d+ ONLINE\) • WS:\/\/SYNC/i).waitFor({ timeout: 5000 });
@@ -138,7 +170,7 @@ async function run() {
     await page.locator("#dossier-host").fill("Casey");
     await page.getByRole("button", { name: /Tear Off & Open Table/i }).click();
 
-    await page.waitForURL(/\/room\/ELEN-\d+/);
+    await page.waitForURL(/\/room\/[A-Z0-9]{4,5}-[A-Z0-9]{4,5}/);
     await page
       .getByRole("heading", { name: "Elena's Studio Launch", level: 1 })
       .waitFor();

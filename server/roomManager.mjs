@@ -83,6 +83,34 @@ function isValidCustomPledge(pledge) {
   );
 }
 
+const BASE32_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+function generateBase32Token(length = 8) {
+  const bytes = crypto.randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += BASE32_ALPHABET[bytes[i] & 31];
+  }
+  return out;
+}
+
+export function hashClientToken(rawToken) {
+  return crypto
+    .createHash("sha256")
+    .update(String(rawToken || ""))
+    .digest("hex");
+}
+
+function makeMemberId() {
+  return `m-${crypto.randomBytes(6).toString("hex")}`;
+}
+
+export function sanitizeRoomForPublic(room) {
+  if (!room || typeof room !== "object") return room;
+  const { _tokenToMember, ...publicRoom } = room;
+  return publicRoom;
+}
+
 export function computeSplit(giftPrice, friends = []) {
   const giftCents = Math.round(Math.max(0, Number(giftPrice) || 0) * 100);
   const activeFriends = friends.filter((f) => Boolean(f.isIn));
@@ -100,23 +128,36 @@ export function computeSplit(giftPrice, friends = []) {
   );
   const remainingCents = Math.max(0, giftCents - customTotalCents);
   const equalCount = equalFriends.length;
-  const perEqualPersonCents =
-    equalCount > 0 ? Math.round(remainingCents / equalCount) : 0;
-  const uncoveredCents = equalCount === 0 ? remainingCents : 0;
-  const overfundedCents = Math.max(0, customTotalCents - giftCents);
+
+  // Largest-remainder cent-exact allocation across equal splitters
+  const baseEqualCents =
+    equalCount > 0 ? Math.floor(remainingCents / equalCount) : 0;
+  const remainderCents =
+    equalCount > 0 ? remainingCents - baseEqualCents * equalCount : 0;
+
+  const equalShareById = new Map();
+  equalFriends.forEach((f, idx) => {
+    equalShareById.set(f.id, baseEqualCents + (idx < remainderCents ? 1 : 0));
+  });
 
   const perFriendAmounts = {};
+  let allocatedTotalCents = 0;
   for (const f of friends) {
     if (!f.isIn) {
       perFriendAmounts[f.id] = 0;
     } else if (isValidCustomPledge(f.pledge)) {
-      perFriendAmounts[f.id] = Number(
-        (Math.round(Number(f.pledge) * 100) / 100).toFixed(2)
-      );
+      const cents = Math.round(Number(f.pledge) * 100);
+      allocatedTotalCents += cents;
+      perFriendAmounts[f.id] = Number((cents / 100).toFixed(2));
     } else {
-      perFriendAmounts[f.id] = Number((perEqualPersonCents / 100).toFixed(2));
+      const cents = equalShareById.get(f.id) ?? 0;
+      allocatedTotalCents += cents;
+      perFriendAmounts[f.id] = Number((cents / 100).toFixed(2));
     }
   }
+
+  const uncoveredCents = Math.max(0, giftCents - allocatedTotalCents);
+  const overfundedCents = Math.max(0, allocatedTotalCents - giftCents);
 
   return {
     giftTotal: Number((giftCents / 100).toFixed(2)),
@@ -125,7 +166,8 @@ export function computeSplit(giftPrice, friends = []) {
     equalCount,
     customTotal: Number((customTotalCents / 100).toFixed(2)),
     remainingToSplit: Number((remainingCents / 100).toFixed(2)),
-    eachEqualOwes: Number((perEqualPersonCents / 100).toFixed(2)),
+    eachEqualOwes: Number((baseEqualCents / 100).toFixed(2)),
+    remainderCents,
     uncoveredAmount: Number((uncoveredCents / 100).toFixed(2)),
     overfundedAmount: Number((overfundedCents / 100).toFixed(2)),
     perFriendAmounts,
@@ -257,14 +299,32 @@ export function createRoomManager({ storage }) {
     return roomSockets.get(roomCode)?.size || 0;
   }
 
-  function buildSyncPayload(room) {
-    const selected = getSelectedGift(room.pitches);
-    const split = computeSplit(selected ? selected.price : 0, room.friends);
-    return {
-      room,
+  function buildSyncPayload(room, selfMemberId = undefined) {
+    const publicRoom = sanitizeRoomForPublic(room);
+    const selected = getSelectedGift(publicRoom.pitches);
+    const split = computeSplit(selected ? selected.price : 0, publicRoom.friends);
+    const payload = {
+      room: publicRoom,
       split,
-      clientsOnline: getClientsOnline(room.code),
+      clientsOnline: getClientsOnline(publicRoom.code),
     };
+    if (selfMemberId) {
+      payload.selfMemberId = selfMemberId;
+    }
+    return payload;
+  }
+
+  function resolveMemberId(room, rawClientToken) {
+    if (!room._tokenToMember || typeof room._tokenToMember !== "object") {
+      room._tokenToMember = {};
+    }
+    const tokenHash = hashClientToken(rawClientToken);
+    if (room._tokenToMember[tokenHash]) {
+      return room._tokenToMember[tokenHash];
+    }
+    const newId = makeMemberId();
+    room._tokenToMember[tokenHash] = newId;
+    return newId;
   }
 
   function sendJson(ws, message) {
@@ -342,21 +402,18 @@ export function createRoomManager({ storage }) {
     return timer;
   }
 
-  async function generateUniqueCode(prefixBase) {
-    const cleanPrefix =
-      String(prefixBase || "")
-        .replace(/[^a-zA-Z]/g, "")
-        .slice(0, 4)
-        .toUpperCase() || "GIFT";
-
-    for (let attempt = 0; attempt < 25; attempt++) {
-      const num = Math.floor(10 + Math.random() * 90);
-      const candidate = `${cleanPrefix}-${num}`;
+  async function generateUniqueCode(seedDemo = false) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const token = generateBase32Token(8);
+      const candidate = seedDemo
+        ? `DEMO-${token}`
+        : `${token.slice(0, 4)}-${token.slice(4)}`;
       if (!storage.hasCachedRoom(candidate) && !(await storage.getRoom(candidate))) {
         return candidate;
       }
     }
-    return `${cleanPrefix}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+    const fallback = generateBase32Token(10);
+    return seedDemo ? `DEMO-${fallback}` : `${fallback.slice(0, 5)}-${fallback.slice(5)}`;
   }
 
   async function createRoom(input = {}) {
@@ -373,39 +430,32 @@ export function createRoomManager({ storage }) {
         : 90;
     const hostName =
       String(input.hostName || "").trim().slice(0, 40) || "You";
-    const hostId =
-      String(input.clientId || "").trim().slice(0, 64) || "you";
+    const hostSecretToken =
+      String(input.clientId || "").trim().slice(0, 128) ||
+      `host-${crypto.randomUUID()}`;
+    const hostMemberId = makeMemberId();
+    const tokenToMember = {
+      [hashClientToken(hostSecretToken)]: hostMemberId,
+    };
 
-    let code = String(input.code || "")
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9-]/g, "");
-
-    if (code) {
-      const existing = storage.getCachedRoom(code) || (await storage.getRoom(code));
-      if (existing) {
-        code = "";
-      }
-    }
-
-    if (!code) {
-      code = await generateUniqueCode(seedDemo ? "DEMO" : title);
-    }
+    const code = await generateUniqueCode(seedDemo);
 
     const now = new Date().toISOString();
     const room = {
       code,
+      isDemo: seedDemo,
       title,
       occasion,
       targetBudget,
       createdAt: now,
       updatedAt: now,
-      pitches: seedDemo ? buildSeedPitches(hostId, hostName) : [],
+      _tokenToMember: tokenToMember,
+      pitches: seedDemo ? buildSeedPitches(hostMemberId, hostName) : [],
       friends: seedDemo
-        ? buildSeedFriends(hostId, hostName)
+        ? buildSeedFriends(hostMemberId, hostName)
         : [
             {
-              id: hostId,
+              id: hostMemberId,
               name: hostName,
               code: makeInitials(hostName),
               badgeBg: "#E84A27",
@@ -422,20 +472,27 @@ export function createRoomManager({ storage }) {
     };
 
     const persistPromise = storage.saveRoom(room);
-    return { room, persistPromise };
+    return {
+      room: sanitizeRoomForPublic(room),
+      selfMemberId: hostMemberId,
+      persistPromise,
+    };
   }
 
   function buildCanonicalAlex88() {
     const now = new Date().toISOString();
+    const seedHostId = makeMemberId();
     return {
       code: "ALEX-88",
+      isDemo: true,
       title: "Alex's 28th Birthday",
       occasion: "Birthday",
       targetBudget: 90,
       createdAt: now,
       updatedAt: now,
-      pitches: buildSeedPitches("you", "You"),
-      friends: buildSeedFriends("you", "You"),
+      _tokenToMember: {},
+      pitches: buildSeedPitches(seedHostId, "You"),
+      friends: buildSeedFriends(seedHostId, "You"),
       tickerLog: "Connected to room #ALEX-88 • 2 friends on the table",
     };
   }
@@ -1002,8 +1059,7 @@ export function createRoomManager({ storage }) {
           sendJson(ws, { type: "ERROR", payload: { message: "Contributor not found" } });
           return;
         }
-        const isDemoRoom =
-          room.code.startsWith("DEMO-") || room.code === "ALEX-88";
+        const isDemoRoom = Boolean(room.isDemo);
         if (friend.id !== clientId && !friend.isBot && !isDemoRoom) {
           sendJson(ws, {
             type: "ERROR",
@@ -1011,6 +1067,9 @@ export function createRoomManager({ storage }) {
           });
           return;
         }
+
+        const prevIsIn = Boolean(friend.isIn);
+        const prevPledge = friend.pledge ?? null;
 
         if (payload.pledge !== undefined) {
           if (
@@ -1049,13 +1108,21 @@ export function createRoomManager({ storage }) {
             friend.isIn = true;
           }
 
+          if (friend.isIn === prevIsIn && (friend.pledge ?? null) === prevPledge) {
+            return;
+          }
+
           room.tickerLog =
             friend.pledge !== null
               ? `${friend.name} pledged $${friend.pledge.toFixed(2)}`
               : `${friend.name} switched to equal split`;
         } else {
-          friend.isIn =
+          const nextIsIn =
             typeof payload.isIn === "boolean" ? payload.isIn : !friend.isIn;
+          if (nextIsIn === prevIsIn) {
+            return;
+          }
+          friend.isIn = nextIsIn;
           room.tickerLog = `${friend.name} is now ${
             friend.isIn ? "IN on the split" : "OUT of the split"
           }`;
@@ -1097,6 +1164,13 @@ export function createRoomManager({ storage }) {
       }
 
       case "TRIGGER_DEMO_BOTS": {
+        if (!room.isDemo) {
+          sendJson(ws, {
+            type: "ERROR",
+            payload: { message: "Demo bots are only available in demo rooms" },
+          });
+          return;
+        }
         triggerDemoBots(roomCode);
         return;
       }
@@ -1125,10 +1199,10 @@ export function createRoomManager({ storage }) {
     const rawName = String(parsedUrl.searchParams.get("name") || "")
       .trim()
       .slice(0, 40);
-    const clientId =
+    const rawClientToken =
       String(parsedUrl.searchParams.get("clientId") || "")
         .trim()
-        .slice(0, 64) || `guest-${crypto.randomUUID().slice(0, 8)}`;
+        .slice(0, 128) || `guest-${crypto.randomUUID()}`;
 
     if (!roomCode) {
       sendJson(ws, { type: "ERROR", payload: { message: "Room not found" } });
@@ -1149,6 +1223,8 @@ export function createRoomManager({ storage }) {
 
     // Re-read from cache after await so concurrent connections share the latest snapshot
     const room = storage.getCachedRoom(roomCode) || fetchedRoom;
+    // Map secret client token to an opaque public memberId (never leaks credential)
+    const clientId = resolveMemberId(room, rawClientToken);
 
     let rSockets = roomSockets.get(roomCode);
     if (!rSockets) {
@@ -1172,10 +1248,13 @@ export function createRoomManager({ storage }) {
     socketMeta.set(ws, { roomCode, clientId });
 
     const existingFriend = room.friends.find((f) => f.id === clientId);
-    const resolvedName = rawName || existingFriend?.name || "You";
+    const resolvedName = existingFriend
+      ? existingFriend.name
+      : rawName || "You";
     upsertFriend(room, {
       id: clientId,
       name: resolvedName,
+      isIn: existingFriend ? existingFriend.isIn : false,
       online: true,
     });
     room.updatedAt = new Date().toISOString();
@@ -1184,7 +1263,7 @@ export function createRoomManager({ storage }) {
     const latestAfterConnect = storage.getCachedRoom(roomCode) || room;
     sendJson(ws, {
       type: "SYNC_STATE",
-      payload: buildSyncPayload(latestAfterConnect),
+      payload: buildSyncPayload(latestAfterConnect, clientId),
     });
     broadcastPresence(latestAfterConnect);
 

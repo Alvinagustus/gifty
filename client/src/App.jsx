@@ -142,12 +142,12 @@ export default function App() {
     setLandingError(null);
   }, []);
 
-  const handleInitialSync = useCallback((_payload, sendFn) => {
+  const handleInitialSync = useCallback((payload, sendFn) => {
     const currentRoute = parseRoute(window.location.pathname);
     if (currentRoute.screen !== 'room' || !currentRoute.roomCode) return;
 
     const searchParams = new URLSearchParams(window.location.search);
-    if (searchParams.get('demo') === '1') {
+    if (searchParams.get('demo') === '1' && payload?.room?.isDemo) {
       sendFn('TRIGGER_DEMO_BOTS', {});
       window.history.replaceState({}, '', `/room/${currentRoute.roomCode}`);
     }
@@ -163,6 +163,7 @@ export default function App() {
 
   const {
     room,
+    selfMemberId,
     clientsOnline,
     connected,
     connectionStatus,
@@ -332,7 +333,6 @@ export default function App() {
   const handleToggleUpvote = (pitchId) => {
     sendEvent('VOTE_GIFT', {
       pitchId,
-      voterId: clientId,
     });
   };
 
@@ -658,7 +658,7 @@ export default function App() {
                     <PitchCard
                       key={item.id}
                       item={item}
-                      clientId={clientId}
+                      clientId={selfMemberId}
                       onToggleUpvote={handleToggleUpvote}
                       onToggleLock={handleToggleLock}
                       onToggleStamp={handleToggleStamp}
@@ -671,7 +671,7 @@ export default function App() {
             {/* RIGHT AREA (4 cols ~ 34%): STICKY THERMAL SPLIT RECEIPT */}
             <SplitReceipt
               room={room}
-              clientId={clientId}
+              clientId={selfMemberId}
               userName={userName}
               selectedGift={selectedGift}
               split={activeSplit}

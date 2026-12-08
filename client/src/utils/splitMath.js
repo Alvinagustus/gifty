@@ -72,23 +72,36 @@ export function computeSplit(giftPrice, friends = []) {
   );
   const remainingCents = Math.max(0, giftCents - customTotalCents);
   const equalCount = equalFriends.length;
-  const perEqualPersonCents =
-    equalCount > 0 ? Math.round(remainingCents / equalCount) : 0;
-  const uncoveredCents = equalCount === 0 ? remainingCents : 0;
-  const overfundedCents = Math.max(0, customTotalCents - giftCents);
+
+  // Largest-remainder cent-exact allocation across equal splitters
+  const baseEqualCents =
+    equalCount > 0 ? Math.floor(remainingCents / equalCount) : 0;
+  const remainderCents =
+    equalCount > 0 ? remainingCents - baseEqualCents * equalCount : 0;
+
+  const equalShareById = new Map();
+  equalFriends.forEach((f, idx) => {
+    equalShareById.set(f.id, baseEqualCents + (idx < remainderCents ? 1 : 0));
+  });
 
   const perFriendAmounts = {};
+  let allocatedTotalCents = 0;
   for (const f of friends) {
     if (!f.isIn) {
       perFriendAmounts[f.id] = 0;
     } else if (isCustomPledge(f)) {
-      perFriendAmounts[f.id] = Number(
-        (Math.round(Number(f.pledge) * 100) / 100).toFixed(2)
-      );
+      const cents = Math.round(Number(f.pledge) * 100);
+      allocatedTotalCents += cents;
+      perFriendAmounts[f.id] = Number((cents / 100).toFixed(2));
     } else {
-      perFriendAmounts[f.id] = Number((perEqualPersonCents / 100).toFixed(2));
+      const cents = equalShareById.get(f.id) ?? 0;
+      allocatedTotalCents += cents;
+      perFriendAmounts[f.id] = Number((cents / 100).toFixed(2));
     }
   }
+
+  const uncoveredCents = Math.max(0, giftCents - allocatedTotalCents);
+  const overfundedCents = Math.max(0, allocatedTotalCents - giftCents);
 
   return {
     giftTotal: Number((giftCents / 100).toFixed(2)),
@@ -97,7 +110,8 @@ export function computeSplit(giftPrice, friends = []) {
     equalCount,
     customTotal: Number((customTotalCents / 100).toFixed(2)),
     remainingToSplit: Number((remainingCents / 100).toFixed(2)),
-    eachEqualOwes: Number((perEqualPersonCents / 100).toFixed(2)),
+    eachEqualOwes: Number((baseEqualCents / 100).toFixed(2)),
+    remainderCents,
     uncoveredAmount: Number((uncoveredCents / 100).toFixed(2)),
     overfundedAmount: Number((overfundedCents / 100).toFixed(2)),
     perFriendAmounts,

@@ -49,7 +49,7 @@ async function waitForHealth(baseUrl, timeoutMs = 8000) {
 // ============================================================================
 // 1. computeSplit edge cases (server + client parity)
 // ============================================================================
-test("computeSplit: equal split rounds deterministically in cents", () => {
+test("computeSplit: equal split allocates exact cents via largest-remainder", () => {
   const friends = [
     { id: "you", name: "You", isIn: true, pledge: null },
     { id: "nadia", name: "Nadia", isIn: true, pledge: null },
@@ -64,14 +64,43 @@ test("computeSplit: equal split rounds deterministically in cents", () => {
     assert.equal(result.equalCount, 3);
     assert.equal(result.customTotal, 0);
     assert.equal(result.remainingToSplit, 95);
-    assert.equal(result.eachEqualOwes, 31.67);
+    assert.equal(result.eachEqualOwes, 31.66);
+    assert.equal(result.remainderCents, 2);
     assert.equal(result.uncoveredAmount, 0);
     assert.equal(result.overfundedAmount, 0);
     assert.deepEqual(result.perFriendAmounts, {
       you: 31.67,
       nadia: 31.67,
-      maya: 31.67,
+      maya: 31.66,
     });
+    const sum95 = Object.values(result.perFriendAmounts).reduce((a, b) => a + b, 0);
+    assert.equal(Number(sum95.toFixed(2)), 95);
+
+    // $10 / 3 -> [$3.34, $3.33, $3.33] = exact $10.00
+    const tenDivThree = fn(10, friends);
+    assert.deepEqual(tenDivThree.perFriendAmounts, {
+      you: 3.34,
+      nadia: 3.33,
+      maya: 3.33,
+    });
+    assert.equal(tenDivThree.uncoveredAmount, 0);
+    assert.equal(tenDivThree.overfundedAmount, 0);
+
+    // $100 gift, $10 custom + 7 equal -> exact $100.00 sum with zero drift
+    const eightFriends = [
+      { id: "c0", name: "C0", isIn: true, pledge: 10 },
+      ...Array.from({ length: 7 }, (_, i) => ({
+        id: `e${i}`,
+        name: `E${i}`,
+        isIn: true,
+        pledge: null,
+      })),
+    ];
+    const mixed = fn(100, eightFriends);
+    const mixedSum = Object.values(mixed.perFriendAmounts).reduce((a, b) => a + b, 0);
+    assert.equal(Number(mixedSum.toFixed(2)), 100);
+    assert.equal(mixed.uncoveredAmount, 0);
+    assert.equal(mixed.overfundedAmount, 0);
   }
 });
 

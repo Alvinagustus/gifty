@@ -166,6 +166,8 @@ test("WS multi-client sync: join, pitch, vote, veto, chip-in, lock winner, demo 
   const syncA0 = await clientA.nextMessage((m) => m.type === "SYNC_STATE");
   assert.equal(syncA0.payload.room.code, code);
   assert.equal(syncA0.payload.clientsOnline, 1);
+  const aliceId = syncA0.payload.selfMemberId;
+  assert.ok(aliceId && aliceId !== "u-alice", "Public memberId must be opaque");
 
   const clientB = createWsClient(
     `${wsBase}?room=${code}&name=Bob&clientId=u-bob`
@@ -173,10 +175,26 @@ test("WS multi-client sync: join, pitch, vote, veto, chip-in, lock winner, demo 
   await clientB.openPromise;
   const syncB0 = await clientB.nextMessage((m) => m.type === "SYNC_STATE");
   assert.equal(syncB0.payload.clientsOnline, 2);
+  const bobId = syncB0.payload.selfMemberId;
+  assert.ok(bobId && bobId !== "u-bob", "Public memberId must be opaque");
   const presA = await clientA.nextMessage(
     (m) => m.type === "PRESENCE_UPDATE" && m.payload.clientsOnline >= 2
   );
-  assert.ok(presA.payload.friends.some((f) => f.id === "u-bob" && f.online));
+  const bobPresence = presA.payload.friends.find((f) => f.id === bobId);
+  assert.ok(bobPresence && bobPresence.online);
+  // Finding #3: new WS spectator starts isIn: false (does not silently dilute split)
+  assert.equal(bobPresence.isIn, false);
+
+  // Bob explicitly opts into the split
+  clientB.send("TOGGLE_CHIP_IN", { friendId: bobId, isIn: true });
+  await Promise.all([
+    clientA.nextMessage(
+      (m) => m.type === "SYNC_STATE" && m.payload.room.friends.find((f) => f.id === bobId)?.isIn === true
+    ),
+    clientB.nextMessage(
+      (m) => m.type === "SYNC_STATE" && m.payload.room.friends.find((f) => f.id === bobId)?.isIn === true
+    ),
+  ]);
 
   // ADD_PITCH broadcasts SYNC_STATE to both clients
   clientA.send("ADD_PITCH", {
@@ -213,18 +231,18 @@ test("WS multi-client sync: join, pitch, vote, veto, chip-in, lock winner, demo 
   ]);
   const pitch2Id = pitch2SyncB.payload.room.pitches[0].id;
 
-  // VOTE_GIFT broadcasts updated upvote count
-  clientB.send("VOTE_GIFT", { pitchId, voterId: "u-bob" });
+  // VOTE_GIFT broadcasts updated upvote count (uses server-authenticated bobId)
+  clientB.send("VOTE_GIFT", { pitchId });
   const [voteSyncA, voteSyncB] = await Promise.all([
     clientA.nextMessage(
       (m) =>
         m.type === "SYNC_STATE" &&
-        m.payload.room.pitches.find((p) => p.id === pitchId)?.upvotes.includes("u-bob")
+        m.payload.room.pitches.find((p) => p.id === pitchId)?.upvotes.includes(bobId)
     ),
     clientB.nextMessage(
       (m) =>
         m.type === "SYNC_STATE" &&
-        m.payload.room.pitches.find((p) => p.id === pitchId)?.upvotes.includes("u-bob")
+        m.payload.room.pitches.find((p) => p.id === pitchId)?.upvotes.includes(bobId)
     ),
   ]);
   assert.equal(
@@ -283,48 +301,70 @@ test("WS multi-client sync: join, pitch, vote, veto, chip-in, lock winner, demo 
   assert.equal(lockB.payload.split.eachEqualOwes, 60);
 
   // TOGGLE_CHIP_IN: custom pledge ($30) and OUT toggle
-  clientA.send("TOGGLE_CHIP_IN", { friendId: "u-alice", pledge: 30 });
+  clientA.send("TOGGLE_CHIP_IN", { friendId: aliceId, pledge: 30 });
   const [pledgeA, pledgeB] = await Promise.all([
     clientA.nextMessage(
       (m) =>
         m.type === "SYNC_STATE" &&
-        m.payload.room.friends.find((f) => f.id === "u-alice")?.pledge === 30
+        m.payload.room.friends.find((f) => f.id === aliceId)?.pledge === 30
     ),
     clientB.nextMessage(
       (m) =>
         m.type === "SYNC_STATE" &&
-        m.payload.room.friends.find((f) => f.id === "u-alice")?.pledge === 30
+        m.payload.room.friends.find((f) => f.id === aliceId)?.pledge === 30
     ),
   ]);
   assert.equal(pledgeA.payload.split.customTotal, 30);
   assert.equal(pledgeB.payload.split.eachEqualOwes, 90);
 
-  clientB.send("TOGGLE_CHIP_IN", { friendId: "u-bob", isIn: false });
+  clientB.send("TOGGLE_CHIP_IN", { friendId: bobId, isIn: false });
   const outSync = await clientA.nextMessage(
     (m) =>
       m.type === "SYNC_STATE" &&
-      m.payload.room.friends.find((f) => f.id === "u-bob")?.isIn === false
+      m.payload.room.friends.find((f) => f.id === bobId)?.isIn === false
   );
   assert.equal(outSync.payload.split.activeCount, 1);
   assert.equal(outSync.payload.split.uncoveredAmount, 90);
 
   // Reset Bob back IN & Alice back to equal split
-  clientB.send("TOGGLE_CHIP_IN", { friendId: "u-bob", isIn: true });
+  clientB.send("TOGGLE_CHIP_IN", { friendId: bobId, isIn: true });
   await clientB.nextMessage(
     (m) =>
       m.type === "SYNC_STATE" &&
-      m.payload.room.friends.find((f) => f.id === "u-bob")?.isIn === true
+      m.payload.room.friends.find((f) => f.id === bobId)?.isIn === true
   );
-  clientA.send("TOGGLE_CHIP_IN", { friendId: "u-alice", pledge: null });
+  clientA.send("TOGGLE_CHIP_IN", { friendId: aliceId, pledge: null });
   await clientA.nextMessage(
     (m) =>
       m.type === "SYNC_STATE" &&
-      m.payload.room.friends.find((f) => f.id === "u-alice")?.pledge === null
+      m.payload.room.friends.find((f) => f.id === aliceId)?.pledge === null
   );
 
-  // TRIGGER_DEMO_BOTS: Maya, Sam, Jordan join and pitch/vote/chip-in via real WS broadcasts
+  // TRIGGER_DEMO_BOTS is rejected on real rooms, and works on seedDemo: true rooms
   clientA.send("TRIGGER_DEMO_BOTS", {});
-  const botSync1 = await clientB.nextMessage(
+  const botErr = await clientA.nextMessage((m) => m.type === "ERROR");
+  assert.match(botErr.payload.message, /only available in demo rooms/i);
+
+  await clientA.close();
+  await clientB.close();
+
+  // Verify TRIGGER_DEMO_BOTS works on an actual demo room (seedDemo: true)
+  const demoCreateRes = await fetch(`${baseUrl}/api/rooms`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ seedDemo: true, hostName: "Judge", clientId: "u-judge" }),
+  });
+  const demoRoom = await demoCreateRes.json();
+  assert.equal(demoRoom.isDemo, true);
+
+  const demoClient = createWsClient(
+    `${wsBase}?room=${demoRoom.code}&name=Judge&clientId=u-judge`
+  );
+  await demoClient.openPromise;
+  await demoClient.nextMessage((m) => m.type === "SYNC_STATE");
+
+  demoClient.send("TRIGGER_DEMO_BOTS", {});
+  const botSync1 = await demoClient.nextMessage(
     (m) =>
       m.type === "SYNC_STATE" &&
       m.payload.room.friends.some((f) => f.id === "maya") &&
@@ -338,8 +378,8 @@ test("WS multi-client sync: join, pitch, vote, veto, chip-in, lock winner, demo 
   );
 
   // Trigger a second time and verify no duplicate friend IDs
-  clientA.send("TRIGGER_DEMO_BOTS", {});
-  const botSync2 = await clientA.nextMessage(
+  demoClient.send("TRIGGER_DEMO_BOTS", {});
+  const botSync2 = await demoClient.nextMessage(
     (m) =>
       m.type === "SYNC_STATE" &&
       m.payload.room.pitches.some((p) => p.id === "p-bot-maya-2"),
@@ -348,8 +388,7 @@ test("WS multi-client sync: join, pitch, vote, veto, chip-in, lock winner, demo 
   const friendIds = botSync2.payload.room.friends.map((f) => f.id);
   assert.equal(new Set(friendIds).size, friendIds.length, "Friend IDs must not duplicate");
 
-  await clientA.close();
-  await clientB.close();
+  await demoClient.close();
 });
 
 // ============================================================================
@@ -381,7 +420,8 @@ test("WS refcounting: closing 1 of 2 sockets for same clientId keeps online=true
     `${wsBase}?room=${code}&name=MultiTab&clientId=u-ref`
   );
   await tab1.openPromise;
-  await tab1.nextMessage((m) => m.type === "SYNC_STATE");
+  const tab1Sync = await tab1.nextMessage((m) => m.type === "SYNC_STATE");
+  const refMemberId = tab1Sync.payload.selfMemberId;
   await observer.nextMessage(
     (m) => m.type === "PRESENCE_UPDATE" && m.payload.clientsOnline === 2
   );
@@ -390,33 +430,34 @@ test("WS refcounting: closing 1 of 2 sockets for same clientId keeps online=true
     `${wsBase}?room=${code}&name=MultiTab&clientId=u-ref`
   );
   await tab2.openPromise;
-  await tab2.nextMessage((m) => m.type === "SYNC_STATE");
+  const tab2Sync = await tab2.nextMessage((m) => m.type === "SYNC_STATE");
+  assert.equal(tab2Sync.payload.selfMemberId, refMemberId);
   await observer.nextMessage(
     (m) => m.type === "PRESENCE_UPDATE" && m.payload.clientsOnline === 3
   );
 
   // Mutate friend state: isIn: false and pledge: 25
-  tab1.send("TOGGLE_CHIP_IN", { friendId: "u-ref", pledge: 25, isIn: false });
+  tab1.send("TOGGLE_CHIP_IN", { friendId: refMemberId, pledge: 25, isIn: false });
   await observer.nextMessage(
     (m) =>
       m.type === "SYNC_STATE" &&
-      m.payload.room.friends.find((f) => f.id === "u-ref")?.pledge === 25
+      m.payload.room.friends.find((f) => f.id === refMemberId)?.pledge === 25
   );
 
-  // Close tab1 while tab2 stays open -> u-ref must remain online: true
+  // Close tab1 while tab2 stays open -> refMemberId must remain online: true
   await tab1.close();
   const presAfter1 = await observer.nextMessage(
     (m) => m.type === "PRESENCE_UPDATE" && m.payload.clientsOnline === 2
   );
-  const refAfter1 = presAfter1.payload.friends.find((f) => f.id === "u-ref");
+  const refAfter1 = presAfter1.payload.friends.find((f) => f.id === refMemberId);
   assert.equal(refAfter1?.online, true);
 
-  // Close tab2 -> u-ref becomes online: false, stays in friends, preserves isIn + pledge
+  // Close tab2 -> refMemberId becomes online: false, stays in friends, preserves isIn + pledge
   await tab2.close();
   const presAfter2 = await observer.nextMessage(
     (m) => m.type === "PRESENCE_UPDATE" && m.payload.clientsOnline === 1
   );
-  const refAfter2 = presAfter2.payload.friends.find((f) => f.id === "u-ref");
+  const refAfter2 = presAfter2.payload.friends.find((f) => f.id === refMemberId);
   assert.ok(refAfter2, "Friend entry must remain after last socket closes");
   assert.equal(refAfter2.online, false);
   assert.equal(refAfter2.isIn, false);
