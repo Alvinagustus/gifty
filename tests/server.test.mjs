@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { spawn } from "node:child_process";

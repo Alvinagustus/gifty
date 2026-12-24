@@ -15,7 +15,6 @@ import {
 import {
   InvalidUrlError,
   SsrfError,
-  isBlockedIp,
   scrapeMetadata,
 } from "../server/scraper.mjs";
 

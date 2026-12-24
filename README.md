@@ -10,7 +10,7 @@
 [![Live Demo](https://img.shields.io/badge/Live_Demo-usegifty.netlify.app-E84A27?style=for-the-badge)](https://usegifty.netlify.app)
 [![Demo Video](https://img.shields.io/badge/Demo_Video-45s_Walkthrough-18181B?style=for-the-badge)](https://x.com/AlvinAgustus/status/2129093378935750797)
 [![Netlify Unwrapped](https://img.shields.io/badge/Netlify_Unwrapped-Week_1_·_Gifting-2F6F4E?style=for-the-badge)](https://www.netlify.com/unwrapped/)
-[![Netlify Server](https://img.shields.io/badge/Primitive-Netlify_Server-18181B?style=for-the-badge)](https://docs.netlify.com/build/server/overview/)
+[![Netlify Server](https://img.shields.io/badge/Primitive-Netlify_Server-18181B?style=for-the-badge)](https://docs.netlify.com/build/server/)
 
 </div>
 
@@ -57,8 +57,9 @@ flowchart LR
 
 ### Netlify Server Capabilities Used
 - **Single-Entry Persistent Runtime (`netlify/server/index.mjs`):** Self-starts Express + `ws` WebSocket server on `process.env.PORT` in `<500ms` (using `import.meta.dirname` for static/SPA resolution and zero `setInterval` keep-alives so scale-to-zero works as designed).
-- **Zero-Drop Graceful Restarts (`@netlify/server` `onShutdown`):** On deploy or instance replacement, the server flushes all pending `@netlify/blobs` writes and closes active WebSockets with close code **`1012` (`"Server restarting"`)**; the client hook (`useRoomSocket.js`) detects `1012` and reconnects at **`0ms`** (with exponential backoff for network drops).
+- **Zero-Drop Graceful Restarts (`@netlify/server` `onShutdown`):** On deploy or instance replacement, the server first flushes pending `@netlify/blobs` writes, then closes active WebSockets with close code **`1012` (`"Server restarting"`)**, so the replacement instance always reads current rooms; the client hook (`useRoomSocket.js`) detects `1012` and reconnects at **`0ms`** (with exponential backoff for network drops).
 - **Hybrid Memory + `@netlify/blobs` Persistence:** Active rooms run in fast in-memory state for instant WebSocket broadcasts while serialized JSON snapshots persist to `@netlify/blobs` (`consistency: "strong"`), using `getContext().waitUntil()` on HTTP room creation/seeding and coalesced writes + `onShutdown` `flushAll()` for WebSocket mutations.
+- **CDN-Level Headers (`netlify.toml`):** Static pages are served by the CDN without reaching the server, so security headers and long-lived caching for hashed assets are declared in `netlify.toml`.
 - **SSRF-Hardened Server-Side Link Scraper (`/api/scrape?url=...`):** Avoids browser CORS restrictions by parsing OpenGraph and JSON-LD product metadata (`title`, `image`, `price`, `url`) with `cheerio`, enforcing DNS IP validation before fetch and across every redirect (blocking loopback, private, link-local, CGNAT, and `169.254.169.254`), a 1 MB streaming cap, and a 3-second timeout fallback.
 
 ---
@@ -97,28 +98,38 @@ flowchart LR
 
 ```text
 gifty/
-├── netlify.toml                    # Official Netlify Server & Vite build config
+├── .github/workflows/ci.yml        # Lint, build, unit and E2E checks on every push & PR
+├── netlify.toml                    # Netlify Server, build, CDN headers & SPA redirect config
 ├── package.json                    # Node 24+, @netlify/server, @netlify/blobs, Express, ws, React 19
 ├── vite.config.mjs                 # Builds client/ -> client/dist/
-├── netlify/
-│   └── server/
-│       └── index.mjs               # Single Netlify Server entry (Express + ws + onShutdown + waitUntil)
+├── scripts/dev.mjs                 # Runs the server and Vite together for `npm run dev`
+├── netlify/server/index.mjs        # Netlify Server entry: wiring, WebSocket upgrade & shutdown
+├── shared/giftRules.mjs            # Winner selection & cent-exact split, used by server and client
 ├── server/
-│   ├── roomManager.mjs             # Room state, cent-exact split engine, WS protocol & demo bots
+│   ├── app.mjs                     # Express routes & JSON error responses
+│   ├── roomManager.mjs             # Room creation, WebSocket connections, presence & broadcasts
+│   ├── roomEvents.mjs              # One handler per client event (add an event here)
+│   ├── roomModel.mjs               # Room limits, input cleaning & friend/pitch updates
+│   ├── demoContent.mjs             # Demo room seed data & simulated teammates
+│   ├── identity.mjs                # Secret tokens, public member ids, room codes & badges
+│   ├── rateLimit.mjs               # Per-IP request limiter
 │   ├── scraper.mjs                 # Anti-SSRF DNS-validated OpenGraph/JSON-LD scraper (3s timeout)
 │   └── storage.mjs                 # Serialized @netlify/blobs persistence + flushAll()
 ├── client/
-│   ├── index.html                  # Editorial fonts, SVG favicon & OpenGraph metadata
+│   ├── index.html                  # SVG favicon & OpenGraph metadata
 │   ├── public/favicon.svg          # Scalloped gift-seal brand mark
 │   └── src/
-│       ├── App.jsx                 # Routing, quick display-name join bar & room state coordination
-│       ├── hooks/useRoomSocket.js  # wss://-ready WebSocket hook (0ms reconnect on 1012 + backoff)
-│       ├── utils/splitMath.js      # Shared cent-exact split & URL sanitization helpers
-│       └── components/             # LandingDossier, Masthead, PitchForm, PitchCard, SplitReceipt
+│       ├── App.jsx                 # Screen selection, identity & connection state
+│       ├── index.css               # Colour tokens (@theme), focus & reduced-motion styles
+│       ├── components/             # Landing, masthead, room view, pitch cards & split receipt
+│       ├── hooks/                  # Room socket, routing, clipboard, notices & clock
+│       └── utils/                  # API calls, browser storage, receipt text & formatting
 └── tests/
     ├── server.test.mjs             # Split math, SSRF scraper, storage & HTTP API tests
     ├── ws-lifecycle.test.mjs       # Multi-client WS sync, refcounting & 1012 onShutdown tests
+    ├── room-consistency.test.mjs   # Lost-update, failed-read, rename & full-table regressions
     ├── regression.test.mjs         # Edge-case, redirect-chain SSRF & tie-breaker regressions
+    ├── client-utils.test.mjs       # Receipt text, relative time & amount parsing
     └── e2e.mjs                     # Full Desktop (1440×900) & Mobile (390×844) Playwright E2E suite
 ```
 
@@ -133,13 +144,19 @@ gifty/
 ### Run Locally
 ```bash
 npm install
-npm run build
-npm start
-# Open http://localhost:3000
+npm run dev
+# Open http://localhost:5173 (server restarts and the client hot-reloads on change)
 ```
+
+To run the production build instead: `npm run build && npm start`, then open http://localhost:3000.
 
 ### Automated Verification
 ```bash
+npm run lint        # ESLint, including React Hooks rules
+npm run build       # Needed once before test:unit, which checks the built page is served
 npm run test:unit   # Unit, SSRF security, split-math, auth & WebSocket lifecycle tests
 npm run test:e2e    # Desktop & mobile Playwright E2E suite (auto-detects Chrome/Chromium/Edge, or set CHROME_PATH)
+npm test            # Build, unit and E2E in one go
 ```
+
+GitHub Actions runs the same checks on every pull request and push to `main`.

@@ -8,7 +8,7 @@ import {
 
 // Set PORT=0 BEFORE importing netlify/server/index.mjs so it binds an ephemeral port
 process.env.PORT = "0";
-const { server, storage, shutdownHandler } = await import(
+const { server, storage, wss, shutdownHandler } = await import(
   "../netlify/server/index.mjs"
 );
 
@@ -477,10 +477,14 @@ test("onShutdown closes active WS clients with 1012 Server restarting and flushe
   await client.nextMessage((m) => m.type === "SYNC_STATE");
 
   let flushCalled = false;
+  let socketStateAtFirstFlush = null;
   const origFlushAll = storage.flushAll;
   // Note: index.mjs holds its own reference to storage.flushAll via `storage.flushAll()`,
   // so wrapping storage.flushAll intercepts the call cleanly!
   storage.flushAll = async (...args) => {
+    if (!flushCalled) {
+      socketStateAtFirstFlush = [...wss.clients].map((c) => c.readyState);
+    }
     flushCalled = true;
     return origFlushAll.apply(storage, args);
   };
@@ -491,5 +495,10 @@ test("onShutdown closes active WS clients with 1012 Server restarting and flushe
   assert.equal(closeEvent.code, 1012);
   assert.equal(closeEvent.reason, "Server restarting");
   assert.equal(flushCalled, true, "storage.flushAll() must run during shutdown");
+  assert.deepEqual(
+    socketStateAtFirstFlush,
+    [WebSocket.OPEN],
+    "Rooms must be flushed before clients are told to reconnect"
+  );
   assert.equal(server.listening, false, "HTTP server must close cleanly");
 });

@@ -11,6 +11,21 @@
   min = 0
   max = 1
 
+# Netlify's CDN serves these files without reaching the server, so the headers
+# set in server/app.mjs only cover /api and must be repeated here.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Vite puts a content hash in these filenames
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
 [[redirects]]
   from = "/room/*"
   to = "/index.html"

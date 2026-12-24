@@ -1,16 +1,44 @@
 @import "tailwindcss";
 
+@theme {
+  --color-ink: #18181B;
+  --color-paper: #F6F3EB;
+  --color-paper-dim: #EFECE4;
+  --color-card: #FFFDF9;
+  --color-vermilion: #E84A27;
+  --color-forest: #2F6F4E;
+  --color-mint: #F2F7F4;
+  --color-amber: #D97706;
+  --color-danger: #B91C1C;
+  --color-danger-tint: #FEF2F2;
+  --color-warning: #B45309;
+  --color-warning-tint: #FFFBEB;
+}
+
 @layer base {
   html,
   body {
     margin: 0;
     padding: 0;
-    background-color: #F6F3EB;
+    background-color: var(--color-paper);
     background-image: radial-gradient(rgba(24, 24, 27, 0.08) 1px, transparent 0);
     background-size: 20px 20px;
-    color: #18181B;
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color: var(--color-ink);
+    font-family: 'Plus Jakarta Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     overflow-x: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-vermilion);
+    outline-offset: 2px;
+  }
+
+  /* Fingers need bigger targets than the compact desktop chips */
+  @media (pointer: coarse) {
+    button {
+      min-width: 32px;
+      min-height: 32px;
+    }
   }
 }
 
@@ -19,26 +47,43 @@
 }
 
 .font-mono-tech {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .paper-shadow {
-  box-shadow: 3px 3px 0px #18181B;
+  box-shadow: 3px 3px 0px var(--color-ink);
 }
 
 .paper-shadow-sm {
-  box-shadow: 2px 2px 0px #18181B;
+  box-shadow: 2px 2px 0px var(--color-ink);
 }
 
 .paper-shadow-lg {
-  box-shadow: 5px 5px 0px #18181B;
+  box-shadow: 5px 5px 0px var(--color-ink);
 }
 
 .pitch-card {
   transition: transform 180ms ease, box-shadow 180ms ease;
 }
 
-.pitch-card:hover {
+.pitch-card:hover,
+.pitch-card:focus-within {
   transform: rotate(0deg) translateY(-2px) !important;
-  box-shadow: 5px 5px 0px #18181B;
+  box-shadow: 5px 5px 0px var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .pitch-card:hover,
+  .pitch-card:focus-within {
+    transform: none !important;
+  }
 }
