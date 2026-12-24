@@ -20,11 +20,20 @@ function isMissingBlobsEnvError(err) {
   );
 }
 
+/** The room may exist but could not be read; callers must not treat it as missing. */
+export class StorageReadError extends Error {
+  constructor(code, cause) {
+    super(`Failed to read room ${code}`, { cause });
+    this.name = "StorageReadError";
+  }
+}
+
 const MAX_CACHED_ROOMS = 500;
 
 export function createStorage(options = {}) {
   const roomsCache = new Map();
   const inFlightByRoom = new Map();
+  const pendingReads = new Map();
   const dirtyRooms = new Set();
   const failedRooms = new Set();
   let pinnedChecker = typeof options.isRoomPinned === "function" ? options.isRoomPinned : null;
@@ -139,28 +148,42 @@ export function createStorage(options = {}) {
       return roomsCache.get(code);
     }
 
+    // Share one read per room so a slower duplicate can't replace newer cached state
+    if (!pendingReads.has(code)) {
+      pendingReads.set(
+        code,
+        readRoom(code).finally(() => pendingReads.delete(code))
+      );
+    }
+    return pendingReads.get(code);
+  }
+
+  async function readRoom(code) {
     const activeStore = resolveStore();
     if (!activeStore) return null;
 
+    let data;
     try {
-      const data = await activeStore.get(code, { type: "json" });
-      if (data && typeof data === "object") {
-        // Clear stale ephemeral presence loaded from durable storage on cold start
-        if (Array.isArray(data.friends)) {
-          data.friends = data.friends.map((f) => ({ ...f, online: false }));
-        }
-        setCachedRoom(code, data);
-        return data;
-      }
-      return null;
+      data = await activeStore.get(code, { type: "json" });
     } catch (err) {
       if (!injectedStore && isMissingBlobsEnvError(err)) {
         disableBlobsOnce(err);
         return null;
       }
       console.error(`[storage] Failed to read room ${code}:`, err);
-      return null;
+      throw new StorageReadError(code, err);
     }
+
+    // The room may have been saved locally while the read was pending
+    if (roomsCache.has(code)) return roomsCache.get(code);
+    if (!data || typeof data !== "object") return null;
+
+    // Clear stale ephemeral presence loaded from durable storage on cold start
+    if (Array.isArray(data.friends)) {
+      data.friends = data.friends.map((f) => ({ ...f, online: false }));
+    }
+    setCachedRoom(code, data);
+    return data;
   }
 
   function getCachedRoom(rawCode) {

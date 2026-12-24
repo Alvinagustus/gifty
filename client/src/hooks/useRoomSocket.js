@@ -42,6 +42,43 @@ export function buildRoomWsUrl(
   return `${protocol}//${host}/ws?${params.toString()}`;
 }
 
+const IDLE_SESSION = {
+  roomCode: null,
+  room: null,
+  selfMemberId: '',
+  clientsOnline: 0,
+  connectionStatus: 'idle',
+  roomError: null,
+};
+
+function startSession(roomCode) {
+  return { ...IDLE_SESSION, roomCode, connectionStatus: roomCode ? 'connecting' : 'idle' };
+}
+
+/** Folds a server message into the session. */
+function applyServerMessage(session, { type, payload }) {
+  if (type === 'SYNC_STATE' && payload?.room) {
+    return {
+      ...session,
+      room: payload.room,
+      selfMemberId: payload.selfMemberId || session.selfMemberId,
+      clientsOnline: payload.clientsOnline ?? session.clientsOnline,
+    };
+  }
+  if (type === 'PRESENCE_UPDATE' && payload && session.room) {
+    return {
+      ...session,
+      clientsOnline: payload.clientsOnline ?? session.clientsOnline,
+      room: {
+        ...session.room,
+        friends: payload.friends ?? session.room.friends,
+        tickerLog: payload.tickerLog || session.room.tickerLog,
+      },
+    };
+  }
+  return session;
+}
+
 export function useRoomSocket({
   roomCode,
   userName,
@@ -49,86 +86,41 @@ export function useRoomSocket({
   onInitialSync,
   onSocketError,
 } = {}) {
-  const [room, setRoom] = useState(null);
-  const [split, setSplit] = useState(null);
-  const [selfMemberId, setSelfMemberId] = useState('');
-  const [clientsOnline, setClientsOnline] = useState(0);
-  const [connected, setConnected] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState('idle');
-  const [roomError, setRoomError] = useState(null);
-  const [reconnectCount, setReconnectCount] = useState(0);
-
+  const [session, setSession] = useState(IDLE_SESSION);
   const wsRef = useRef(null);
-  const backoffRef = useRef(INITIAL_BACKOFF_MS);
-  const reconnectTimerRef = useRef(null);
-  const initialSyncDoneRef = useRef(false);
-  const onInitialSyncRef = useRef(onInitialSync);
-  const onSocketErrorRef = useRef(onSocketError);
-  const userNameRef = useRef(userName);
+  const latestRef = useRef({ userName, onInitialSync, onSocketError });
 
   useEffect(() => {
-    userNameRef.current = userName;
-  }, [userName]);
-
-  useEffect(() => {
-    onInitialSyncRef.current = onInitialSync;
-  }, [onInitialSync]);
-
-  useEffect(() => {
-    onSocketErrorRef.current = onSocketError;
-  }, [onSocketError]);
+    latestRef.current = { userName, onInitialSync, onSocketError };
+  }, [userName, onInitialSync, onSocketError]);
 
   const sendEvent = useCallback((type, payload = {}) => {
     const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type, payload }));
-      return true;
-    }
-    return false;
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type, payload }));
+    return true;
   }, []);
 
   useEffect(() => {
-    if (!roomCode) {
-      setRoom(null);
-      setSplit(null);
-      setSelfMemberId('');
-      setConnected(false);
-      setConnectionStatus('idle');
-      setRoomError(null);
-      return undefined;
-    }
+    if (!roomCode) return undefined;
 
     let disposed = false;
-    backoffRef.current = INITIAL_BACKOFF_MS;
-    initialSyncDoneRef.current = false;
-    setRoomError(null);
-    setConnectionStatus('connecting');
+    let backoffMs = INITIAL_BACKOFF_MS;
+    let hasSynced = false;
+    let reconnectTimer = null;
+
+    const updateSession = (update) => {
+      setSession((prev) => update(prev.roomCode === roomCode ? prev : startSession(roomCode)));
+    };
 
     const connect = () => {
-      if (disposed) return;
-
-      const wsUrl = buildRoomWsUrl(window.location, {
-        roomCode,
-        userName: userNameRef.current,
-        clientId,
-      });
-
-      let ws;
-      try {
-        ws = new WebSocket(wsUrl);
-      } catch (err) {
-        if (!disposed) {
-          setConnectionStatus('reconnecting');
-          const plan = getReconnectDelay(1006, backoffRef.current);
-          const delay = typeof plan === 'number' ? plan : plan?.delayMs ?? INITIAL_BACKOFF_MS;
-          if (plan && typeof plan === 'object') {
-            backoffRef.current = plan.nextBackoffMs;
-          }
-          reconnectTimerRef.current = setTimeout(connect, delay);
-        }
-        return;
-      }
-
+      const ws = new WebSocket(
+        buildRoomWsUrl(window.location, {
+          roomCode,
+          userName: latestRef.current.userName,
+          clientId,
+        })
+      );
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -136,10 +128,7 @@ export function useRoomSocket({
           ws.close(1000, 'Client unmounted');
           return;
         }
-        backoffRef.current = INITIAL_BACKOFF_MS;
-        setConnected(true);
-        setConnectionStatus('connected');
-        setRoomError(null);
+        updateSession((s) => ({ ...s, connectionStatus: 'connected', roomError: null }));
       };
 
       ws.onmessage = (event) => {
@@ -150,75 +139,38 @@ export function useRoomSocket({
         } catch {
           return;
         }
+        if (msg?.type === 'ERROR') {
+          latestRef.current.onSocketError?.(msg.payload?.message || 'Socket error');
+          return;
+        }
+        updateSession((s) => applyServerMessage(s, msg || {}));
 
-        const { type, payload } = msg || {};
-
-        if (type === 'SYNC_STATE' && payload?.room) {
-          setRoom(payload.room);
-          setSplit(payload.split || null);
-          if (typeof payload.selfMemberId === 'string' && payload.selfMemberId) {
-            setSelfMemberId(payload.selfMemberId);
+        if (msg?.type === 'SYNC_STATE') {
+          // Only a synced room proves the server is healthy; it can accept and then drop us
+          backoffMs = INITIAL_BACKOFF_MS;
+          if (!hasSynced) {
+            hasSynced = true;
+            latestRef.current.onInitialSync?.(msg.payload, sendEvent);
           }
-          if (typeof payload.clientsOnline === 'number') {
-            setClientsOnline(payload.clientsOnline);
-          }
-          if (!initialSyncDoneRef.current) {
-            initialSyncDoneRef.current = true;
-            onInitialSyncRef.current?.(payload, (evtType, evtPayload) => {
-              if (ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ type: evtType, payload: evtPayload }));
-                return true;
-              }
-              return false;
-            });
-          }
-        } else if (type === 'PRESENCE_UPDATE' && payload) {
-          if (typeof payload.clientsOnline === 'number') {
-            setClientsOnline(payload.clientsOnline);
-          }
-          setRoom((prev) => {
-            if (!prev) return prev;
-            return {
-              ...prev,
-              friends: Array.isArray(payload.friends) ? payload.friends : prev.friends,
-              tickerLog: payload.tickerLog || prev.tickerLog,
-            };
-          });
-        } else if (type === 'ERROR') {
-          const message = payload?.message || 'Socket error';
-          if (message.toLowerCase().includes('room not found')) {
-            setRoomError(message);
-          }
-          onSocketErrorRef.current?.(message);
         }
       };
 
       ws.onclose = (event) => {
-        if (wsRef.current === ws) {
-          wsRef.current = null;
-        }
+        if (wsRef.current === ws) wsRef.current = null;
         if (disposed) return;
 
-        setConnected(false);
-        const plan = getReconnectDelay(event.code, backoffRef.current);
+        const plan = getReconnectDelay(event.code, backoffMs);
         if (plan === null) {
-          setConnectionStatus('error');
-          setRoomError((prev) => prev || 'Room not found');
+          updateSession((s) => ({
+            ...s,
+            connectionStatus: 'error',
+            roomError: 'Room not found',
+          }));
           return;
         }
-
-        const delayMs = typeof plan === 'number' ? plan : plan.delayMs;
-        if (plan && typeof plan === 'object') {
-          backoffRef.current = plan.nextBackoffMs;
-        }
-
-        setConnectionStatus('reconnecting');
-        setReconnectCount((c) => c + 1);
-        reconnectTimerRef.current = setTimeout(connect, delayMs);
-      };
-
-      ws.onerror = () => {
-        // Close handler manages state transitions and reconnect backoff.
+        if (plan) backoffMs = plan.nextBackoffMs;
+        updateSession((s) => ({ ...s, connectionStatus: 'reconnecting' }));
+        reconnectTimer = setTimeout(connect, plan ? plan.delayMs : 0);
       };
     };
 
@@ -226,32 +178,26 @@ export function useRoomSocket({
 
     return () => {
       disposed = true;
-      if (reconnectTimerRef.current) {
-        clearTimeout(reconnectTimerRef.current);
-        reconnectTimerRef.current = null;
+      clearTimeout(reconnectTimer);
+      // Closing a socket that is still connecting logs a browser error; onopen closes it instead
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.close(1000, 'Client unmounted');
       }
-      if (wsRef.current) {
-        try {
-          wsRef.current.close(1000, 'Client unmounted');
-        } catch {
-          // Ignore close errors during unmount
-        }
-        wsRef.current = null;
-      }
-      setConnected(false);
+      wsRef.current = null;
+      setSession(IDLE_SESSION);
     };
-  }, [roomCode, clientId]);
+  }, [roomCode, clientId, sendEvent]);
+
+  // Until the first message for a new room arrives, never show the previous room's data
+  const current = session.roomCode === (roomCode || null) ? session : startSession(roomCode);
 
   return {
-    room,
-    setRoom,
-    split,
-    selfMemberId,
-    clientsOnline,
-    connected,
-    connectionStatus,
-    roomError,
-    reconnectCount,
+    room: current.room,
+    selfMemberId: current.selfMemberId,
+    clientsOnline: current.clientsOnline,
+    connected: current.connectionStatus === 'connected',
+    connectionStatus: current.connectionStatus,
+    roomError: current.roomError,
     sendEvent,
   };
 }

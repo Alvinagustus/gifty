@@ -266,6 +266,20 @@ async function run() {
     await selfRow.getByRole("button", { name: "✓ IN", exact: true }).click();
     await selfRow.getByRole("button", { name: "JOIN", exact: true }).waitFor();
 
+    // A pledge typed while OUT must survive leaving the field, then be used on JOIN
+    const pledgeInput = selfRow.locator('input[type="number"]');
+    await pledgeInput.fill("");
+    await selfRow.getByRole("button", { name: "JOIN", exact: true }).click();
+    await selfRow.getByText("Enter a pledge amount ($) first").waitFor();
+    await pledgeInput.fill("70");
+    await pledgeInput.blur();
+    assert.equal(await pledgeInput.inputValue(), "70");
+    await selfRow.getByRole("button", { name: "JOIN", exact: true }).click();
+    await selfRow.getByText("$70.00").waitFor();
+    assert.equal((await owesEl.innerText()).trim(), "$40.00"); // STILL NEEDED: $110 - $70
+
+    assert.match(await page.title(), /Elena's Studio Launch/);
+
     await page.getByRole("button", { name: /COPY SPLIT SUMMARY/i }).click();
     await page.getByRole("button", { name: /COPIED RECEIPT SUMMARY/i }).waitFor();
 
